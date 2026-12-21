@@ -1,5 +1,6 @@
 import type { GraphNode, TierFilter, WorkbenchToolId } from "../types";
 import { LAYER_LABELS } from "../types";
+import { ECONOMIC_CLASS_LABEL } from "../data/economic-class";
 import { formatUsd } from "../engines/math";
 
 interface InspectorProps {
@@ -48,6 +49,9 @@ export function Inspector({
       <h3>{LAYER_LABELS[node.layer]}</h3>
       <div>
         <strong>{node.label}</strong>
+        {node.economicClass && (
+          <div className="tag">{ECONOMIC_CLASS_LABEL[node.economicClass]}{node.economicClass === "knightian" ? " · kept human" : ""}</div>
+        )}
         <div className="muted small">{node.summary}</div>
       </div>
       <div>

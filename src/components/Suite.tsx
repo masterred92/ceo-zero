@@ -16,6 +16,7 @@ import {
 } from "../engines/mandate-kernel";
 import { auditPayFairness, PAY_FAIRNESS_PRESET } from "../engines/pay-fairness";
 import { assessCommunityOutcomes, COMMUNITY_PRESET, referenceWage } from "../engines/community-safeguards";
+import { simulateEconomyStress, ECONOMY_STRESS_PRESET, type EconomyStressInput } from "../engines/economy-stress";
 import { formatUsd } from "../engines/math";
 import type { SavingsInput } from "../engines/savings-simulator";
 import { BarChart } from "./Charts";
@@ -323,6 +324,70 @@ export function CommunityTool() {
         <pre className="report">
           {outcomes.results.map((item) => `${item.metric}: ${item.status}`).join("\n")}
         </pre>
+      </div>
+    </div>
+  );
+}
+
+function cents(value: number): string {
+  const sign = value < 0 ? "-" : "";
+  return `${sign}$${(Math.abs(value) / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+export function EconomyStressTool() {
+  const [input, setInput] = useState<EconomyStressInput>(ECONOMY_STRESS_PRESET);
+  const result = useMemo(() => {
+    try {
+      return simulateEconomyStress(input);
+    } catch {
+      return null;
+    }
+  }, [input]);
+  return (
+    <div className="workbench-grid">
+      <div className="card stack">
+        <h3>Circulating capital and solvency</h3>
+        <div className="banner">Integer-cent illustrative scenario. Not a payroll instruction.</div>
+        <label className="field">
+          <span>Demand drop, basis points</span>
+          <input
+            type="number"
+            value={input.demandDropBps}
+            onChange={(event) =>
+              setInput({
+                ...input,
+                demandDropBps: Math.round(Number(event.target.value)),
+                illustrative: false,
+                label: "Operator stress case",
+              })
+            }
+          />
+        </label>
+        <button className="ghost" onClick={() => setInput(ECONOMY_STRESS_PRESET)}>
+          Reset illustrative case
+        </button>
+      </div>
+      <div className="card stack">
+        {result ? (
+          <>
+            <p>Revenue after the drop: {cents(result.revenueAfterShockCents)}</p>
+            <h3>Rigid wage</h3>
+            <p>
+              Bill {cents(result.rigid.wageBillCents)}. Gate {cents(result.rigid.solvencyGateCents)}. Quantity {result.rigid.quantityUnits}. Ending liquid {cents(result.rigid.endingLiquidCents)}.
+            </p>
+            <h3>Living-wage base plus surplus dividend</h3>
+            <p>
+              Base bill {cents(result.twoTier.wageBillCents)}. Surplus {result.twoTier.surplusPaused ? "paused" : cents(result.twoTier.surplusPaidCents)}. Gate {cents(result.twoTier.solvencyGateCents)}. Quantity {result.twoTier.quantityUnits}. Ending liquid {cents(result.twoTier.endingLiquidCents)}.
+            </p>
+            {result.notes.map((note) => (
+              <p className="muted small" key={note}>
+                {note}
+              </p>
+            ))}
+          </>
+        ) : (
+          <p className="error">The stress case needs positive integer cents, a positive alpha, and a demand drop from 0 to 10000 basis points.</p>
+        )}
       </div>
     </div>
   );

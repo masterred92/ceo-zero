@@ -5,6 +5,7 @@ import { TIER_LABELS } from "../types";
 import { forgeProposal, PROXY_FORGE_PRESETS } from "./proxy-forge";
 import { formatUsd, round } from "./math";
 import { DEFAULT_REINVESTMENT_SHARE } from "./waterfall";
+import { COPARTNERY_CLAUSES, COPARTNERY_INTRO } from "./copartnery";
 
 export interface BlueprintNode {
   id: string;
@@ -48,7 +49,7 @@ export function buildBlueprint(input: BlueprintInput): BlueprintPacket {
   const approvals = input.replaced.filter((node) => node.tags.includes("approvals") || node.tags.includes("operations"));
   const capital = input.replaced.filter((node) => node.tags.includes("capital") || node.tags.includes("consumer"));
   const disclosure = input.replaced.filter((node) => node.tags.includes("disclosure") || node.tags.includes("pay") || node.tags.includes("board"));
-  const proposals = (["independent-chair", "pay-cap", "capital-allocation-disclosure"] as const).map((id) =>
+  const proposals = (["independent-chair", "pay-cap", "capital-allocation-disclosure", "patronage-yardstick"] as const).map((id) =>
     forgeProposal({
       ...PROXY_FORGE_PRESETS[id]!,
       companyName,
@@ -118,6 +119,14 @@ export function buildBlueprint(input: BlueprintInput): BlueprintPacket {
       "Software stack lit by the current marks:",
       "",
       list(input.software.map((item) => item.label)),
+      "",
+      "## Smithian copartnery for the human council",
+      "",
+      COPARTNERY_INTRO,
+      "",
+      ...COPARTNERY_CLAUSES.map((clause, index) => `${index + 1}. ${clause}`),
+      "",
+      "These four terms are an illustrative educational design. They are not a compensation opinion and not legal advice.",
       "",
       "Every engine override is minuted. The board keeps duty of care and loyalty.",
     ]),

@@ -15,6 +15,8 @@ import { simulateVote, VOTE_PRESETS } from "../engines/vote-simulator";
 import { auditPayFairness, PAY_FAIRNESS_PRESET } from "../engines/pay-fairness";
 import { assessCommunityOutcomes, COMMUNITY_PRESET, referenceWage } from "../engines/community-safeguards";
 import { buildOrgWaterfall } from "../engines/waterfall";
+import { simulateEconomyStress, ECONOMY_STRESS_PRESET } from "../engines/economy-stress";
+import type { CharterMechanism, MarketStructure, PassThroughRegime } from "../engines/market-structure";
 import { computeCounters, fullCeoZero } from "../graph/simulation";
 import { DEFAULT_HUD } from "../graph/url-state";
 import { formatTable, parseArgv } from "./format";
@@ -23,6 +25,13 @@ export interface CliResult {
   code: number;
   stdout: string;
   stderr: string;
+}
+
+function flagNumber(flags: Record<string, string | boolean>, key: string): number | undefined {
+  if (!(key in flags)) return undefined;
+  const value = flags[key];
+  if (typeof value !== "string" || !Number.isFinite(Number(value))) throw new Error(`--${key} requires a number.`);
+  return Number(value);
 }
 
 function flagString(flags: Record<string, string | boolean>, key: string, fallback: string): string {
@@ -38,8 +47,8 @@ function emit(data: unknown, markdown: string, table: string, flags: Record<stri
 
 const COMMAND_FLAGS: Record<string, string[]> = {
   help: ["help", "json", "markdown"],
-  "capital-allocator": ["preset", "json", "markdown", "help"],
-  "savings-simulator": ["preset", "json", "markdown", "help"],
+  "capital-allocator": ["preset", "volatility", "mu", "sleeve", "json", "markdown", "help"],
+  "savings-simulator": ["preset", "market", "regime", "mechanism", "json", "markdown", "help"],
   "proxy-forge": ["template", "company", "proponent", "json", "markdown", "help"],
   "decision-router": ["preset", "json", "markdown", "help"],
   "ma-scorer": ["preset", "json", "markdown", "help"],
@@ -53,6 +62,7 @@ const COMMAND_FLAGS: Record<string, string[]> = {
   "pay-fairness": ["json", "markdown", "help"],
   "community-safeguards": ["json", "markdown", "help"],
   waterfall: ["preset", "json", "markdown", "help"],
+  "economy-stress": ["json", "markdown", "help"],
 };
 
 function assertFlags(command: string, flags: Record<string, string | boolean>): void {
@@ -78,8 +88,8 @@ export function runCli(argv: string[]): CliResult {
           "CEO-Zero CLI",
           "",
           "Commands:",
-          "  capital-allocator [--preset name] [--json|--markdown]",
-          "  savings-simulator [--preset name] [--json|--markdown]",
+          "  capital-allocator [--preset name] [--volatility n] [--mu n] [--sleeve 0-1] [--json|--markdown]",
+          "  savings-simulator [--preset name] [--market structure] [--regime market-only|charter-mandated] [--mechanism none|patronage-dividend|atc-ceiling|yardstick-disclosure] [--json|--markdown]",
           "  proxy-forge [--template id] [--company name] [--proponent name] [--json|--markdown]",
           "  decision-router [--preset name] [--json|--markdown]",
           "  ma-scorer [--preset name] [--json|--markdown]",
@@ -93,6 +103,7 @@ export function runCli(argv: string[]): CliResult {
           "  pay-fairness [--json|--markdown]",
           "  community-safeguards [--json|--markdown]",
           "  waterfall [--preset baseline|full] [--json|--markdown]",
+          "  economy-stress [--json|--markdown]",
           "",
           "Built-in presets are illustrative archetypes, not real-company extracts.",
           "",
@@ -114,8 +125,14 @@ export function runCli(argv: string[]): CliResult {
 
     if (command === "capital-allocator") {
       const preset = flagString(flags, "preset", "illustrative-sp500-retailer");
-      const input = CAPITAL_ALLOCATOR_PRESETS[preset];
-      if (!input) throw new Error(`Unknown preset: ${preset}`);
+      const base = CAPITAL_ALLOCATOR_PRESETS[preset];
+      if (!base) throw new Error(`Unknown preset: ${preset}`);
+      const input = {
+        ...base,
+        volatility: flagNumber(flags, "volatility") ?? base.volatility,
+        uncertaintySensitivity: flagNumber(flags, "mu") ?? base.uncertaintySensitivity,
+        innovationSleeveShare: flagNumber(flags, "sleeve") ?? base.innovationSleeveShare,
+      };
       const result = allocateCapital(input);
       const table = [
         `Capital allocator · ${preset} (illustrative archetype)`,
@@ -131,9 +148,12 @@ export function runCli(argv: string[]): CliResult {
 
     if (command === "savings-simulator") {
       const preset = flagString(flags, "preset", "illustrative-sp500-consumer-retailer");
-      const input = SAVINGS_PRESETS[preset];
-      if (!input) throw new Error(`Unknown preset: ${preset}`);
-      const result = simulateSavings(input);
+      const base = SAVINGS_PRESETS[preset];
+      if (!base) throw new Error(`Unknown preset: ${preset}`);
+      const market = flagString(flags, "market", base.marketStructure ?? "oligopoly") as MarketStructure;
+      const regime = flagString(flags, "regime", base.passThroughRegime ?? "charter-mandated") as PassThroughRegime;
+      const mechanism = flagString(flags, "mechanism", base.charterMechanism ?? "none") as CharterMechanism;
+      const result = simulateSavings({ ...base, marketStructure: market, passThroughRegime: regime, charterMechanism: mechanism });
       const table = [
         result.label,
         formatTable(
@@ -341,6 +361,19 @@ export function runCli(argv: string[]): CliResult {
       );
       const markdown = ["# Org and cost waterfall", "", ...picture.notes.map((line) => `- ${line}`), ""].join("\n");
       return { code: 0, stdout: emit(picture, markdown, table, flags), stderr: "" };
+    }
+
+    if (command === "economy-stress") {
+      const result = simulateEconomyStress(ECONOMY_STRESS_PRESET);
+      const table = formatTable(
+        ["Regime", "Gate cents", "Surplus cents", "Ending liquid"],
+        [
+          ["Rigid", String(result.rigid.solvencyGateCents), String(result.rigid.surplusPaidCents), String(result.rigid.endingLiquidCents)],
+          ["Two-tier", String(result.twoTier.solvencyGateCents), String(result.twoTier.surplusPaidCents), String(result.twoTier.endingLiquidCents)],
+        ],
+      );
+      const markdown = ["# Circulating capital and solvency", "", ...result.notes.map((line) => `- ${line}`), ""].join("\n");
+      return { code: 0, stdout: emit(result, markdown, table, flags), stderr: "" };
     }
 
     return { code: 1, stdout: "", stderr: `Unknown command: ${command}\n` };

@@ -25,6 +25,7 @@ describe("CLI", () => {
       ["pay-fairness"],
       ["community-safeguards"],
       ["waterfall", "--preset", "baseline"],
+      ["economy-stress"],
     ];
     for (const command of commands) {
       const table = runCli(command);

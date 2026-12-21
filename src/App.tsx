@@ -15,6 +15,7 @@ import { isEditableTarget } from "./graph/shortcuts";
 import { decodeSandboxHash, DEFAULT_HUD, encodeSandboxHash, type HudTuning } from "./graph/url-state";
 import { buildShockReplay, type ShockId, type ShockReplay } from "./engines/shock-simulator";
 import { buildBlueprint } from "./engines/blueprint";
+import { TIER_EXEC_EQUITY } from "./engines/agency-drag";
 import { formatUsd } from "./engines/math";
 import { downloadJson, downloadText } from "./lib/download";
 import { useAnimatedNumber } from "./hooks/useAnimatedNumber";
@@ -240,7 +241,14 @@ export function App() {
           Workbench
         </button>
         {(Object.keys(TIER_LABELS) as TierFilter[]).map((key) => (
-          <button key={key} className={tier === key ? "chip active" : "chip"} onClick={() => setTier(key)}>
+          <button
+            key={key}
+            className={tier === key ? "chip active" : "chip"}
+            onClick={() => {
+              setTier(key);
+              if (key !== "all") setHud((current) => ({ ...current, execEquityShare: TIER_EXEC_EQUITY[key] }));
+            }}
+          >
             {TIER_LABELS[key]}
           </button>
         ))}

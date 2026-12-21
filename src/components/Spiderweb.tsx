@@ -517,6 +517,7 @@ export function Spiderweb({
                   fill={fill}
                   stroke={selected || onShock ? "#ffffff" : pinned ? "#ffb020" : isLit ? "#3dffb0" : "#0b1016"}
                   strokeWidth={selected || onShock ? 2.4 : 1.2}
+                  strokeDasharray={node.economicClass === "knightian" ? "3 2" : undefined}
                   filter={isLit || isReplaced || onShock ? "url(#glow)" : undefined}
                 />
                 {showLabel && (

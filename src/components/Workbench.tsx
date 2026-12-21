@@ -35,7 +35,7 @@ import { PAY_CAP_PRESETS, evaluatePayCap, type PayCapInput } from "../engines/au
 import { asBoolean, asNumber, parseCsv, parseJsonObject } from "../lib/csv";
 import { downloadJson, downloadMarkdown } from "../lib/download";
 import { BarChart, SplitChart } from "./Charts";
-import { CommunityTool, FilingTool, MandateTool, PayFairnessTool, VoteTool, WaterfallTool } from "./Suite";
+import { CommunityTool, EconomyStressTool, FilingTool, MandateTool, PayFairnessTool, VoteTool, WaterfallTool } from "./Suite";
 
 const TOOLS: { id: WorkbenchToolId; label: string }[] = [
   { id: "capital-allocator", label: "Capital Allocator" },
@@ -52,6 +52,7 @@ const TOOLS: { id: WorkbenchToolId; label: string }[] = [
   { id: "mandate-kernel", label: "Mandate kernel" },
   { id: "pay-fairness", label: "Pay fairness" },
   { id: "community-safeguards", label: "Worker safeguards" },
+  { id: "economy-stress", label: "Circulating capital" },
 ];
 
 interface WorkbenchProps {
@@ -94,6 +95,7 @@ export function Workbench({ tool, onTool, graph, replaced, tier, hud }: Workbenc
       {tool === "mandate-kernel" && <MandateTool />}
       {tool === "pay-fairness" && <PayFairnessTool />}
       {tool === "community-safeguards" && <CommunityTool />}
+      {tool === "economy-stress" && <EconomyStressTool />}
     </div>
   );
 }
@@ -218,6 +220,18 @@ function AllocatorTool() {
             value={input.wacc}
             onChange={(event) => setInput({ ...input, wacc: asNumber(event.target.value, input.wacc) })}
           />
+        </label>
+        <label className="field">
+          <span>Volatility (Knightian uncertainty)</span>
+          <input type="number" step="0.05" value={input.volatility ?? 0} onChange={(event) => setInput({ ...input, volatility: asNumber(event.target.value) })} />
+        </label>
+        <label className="field">
+          <span>Uncertainty sensitivity mu</span>
+          <input type="number" step="0.05" value={input.uncertaintySensitivity ?? 0} onChange={(event) => setInput({ ...input, uncertaintySensitivity: asNumber(event.target.value) })} />
+        </label>
+        <label className="field">
+          <span>Innovation sleeve share 0-1</span>
+          <input type="number" step="0.05" value={input.innovationSleeveShare ?? 0} onChange={(event) => setInput({ ...input, innovationSleeveShare: asNumber(event.target.value) })} />
         </label>
         <label className="field">
           <span>Available capital USD</span>
@@ -371,6 +385,57 @@ function SavingsTool({ seed }: { seed: SavingsInput | null }) {
         {field("unitsSold", "Units sold")}
         {field("currentPriceUsd", "Current price")}
         {field("sharesOutstanding", "Shares outstanding")}
+        <label className="field">
+          <span>Market structure</span>
+          <select
+            value={input.marketStructure ?? "oligopoly"}
+            onChange={(event) => setInput({ ...input, marketStructure: event.target.value as SavingsInput["marketStructure"], illustrative: false })}
+          >
+            <option value="competitive">Perfect competition</option>
+            <option value="monopolistic-competition">Monopolistic competition</option>
+            <option value="oligopoly">Tight oligopoly</option>
+            <option value="monopoly">Monopoly</option>
+          </select>
+        </label>
+        <label className="field">
+          <span>Pass-through regime</span>
+          <select
+            value={input.passThroughRegime ?? "charter-mandated"}
+            onChange={(event) => setInput({ ...input, passThroughRegime: event.target.value as SavingsInput["passThroughRegime"], illustrative: false })}
+          >
+            <option value="market-only">Market only</option>
+            <option value="charter-mandated">Charter mandated</option>
+          </select>
+        </label>
+        <label className="field">
+          <span>Charter mechanism</span>
+          <select
+            value={input.charterMechanism ?? "none"}
+            onChange={(event) => setInput({ ...input, charterMechanism: event.target.value as SavingsInput["charterMechanism"], illustrative: false })}
+          >
+            <option value="none">None</option>
+            <option value="patronage-dividend">Customer patronage dividend</option>
+            <option value="atc-ceiling">Average-cost price ceiling</option>
+            <option value="yardstick-disclosure">Yardstick overhead disclosure</option>
+          </select>
+        </label>
+        <label className="field">
+          <span>Executive equity share 0-1</span>
+          <input
+            type="number"
+            step="0.01"
+            value={input.execEquityShare ?? (input.tier === "startup" ? 0.45 : input.tier === "midmarket" ? 0.12 : 0.015)}
+            onChange={(event) => setInput({ ...input, execEquityShare: asNumber(event.target.value), illustrative: false })}
+          />
+        </label>
+        <label className="field">
+          <span>Operating cash flow</span>
+          <input
+            type="number"
+            value={input.operatingCashFlowUsd ?? 0}
+            onChange={(event) => setInput({ ...input, operatingCashFlowUsd: asNumber(event.target.value), illustrative: false })}
+          />
+        </label>
         <ImportBox onLoad={importText} />
         <div className="row">
           <button className="ghost" disabled={!result} onClick={() => result && downloadJson("savings.json", result)}>
@@ -402,7 +467,20 @@ function SavingsTool({ seed }: { seed: SavingsInput | null }) {
               { label: "Drag", value: result.freedDragUsd / 1_000_000, color: "#4fd2ff" },
             ]}
           />
-          <pre className="report">{savingsToMarkdown(result)}</pre>
+          <pre className="report">{result ? savingsToMarkdown(result) : ""}</pre>
+          {result && (
+            <div className="stack">
+              <p className="small">Delivery: {result.delivery}. Effective pass-through {(result.effectivePassThrough * 100).toFixed(1)}%. Market ceiling {(result.marketPassThroughCeiling * 100).toFixed(0)}%.</p>
+              <p className="small">
+                Lerner reference: {result.lerner.identified ? `markup ${result.lerner.markup} × implied MC ${result.lerner.impliedMarginalCostUsd}` : "not identified"}. {result.lerner.note}
+              </p>
+              {result.trajectory.map((year) => (
+                <p className="small" key={year.year}>
+                  Year {year.year}: consumers {(year.consumerPassThrough * 100).toFixed(0)}% / owners {(year.shareholderShare * 100).toFixed(0)}%. {year.narrative}
+                </p>
+              ))}
+            </div>
+          )}
         </div>
         )}
         {pinned && result && (

@@ -34,7 +34,7 @@ npm run preview
 2. **Make Redundant simulation** — toggle duties or C-suite roles, sever capture edges, light replacement modules, and watch live counters for redundancy, overhead freed, consumer price relief, shareholder FCF lift, and decision latency saved.
 3. **Governance sandbox** — drag and pin nodes, double-click to automate a duty, trace paths, run illustrative shock replays, tune company HUD sliders, take the guided tour, save snapshots, share URL state, and add custom duties.
 4. **Redundancy matrix** — compare every duty across Startup, Mid-Market, and S&P 500 tiers; sort by redundancy, consumer impact, or shareholder impact.
-5. **Workbench + CLI** — capital allocator, savings simulator, Rule 14a-8 proxy forge, decision router, M&A red-flag scorer, ledger, pay-cap, filing paste, org waterfall, shareholder vote, mandate kernel, pay-fairness diagnostic, and worker safeguards.
+5. **Workbench + CLI** — capital allocator with an uncertainty haircut and innovation sleeve, savings simulator with market structure and charter mechanisms, Rule 14a-8 proxy forge, decision router, M&A red-flag scorer, ledger, pay-cap, filing paste, org waterfall, shareholder vote, mandate kernel, pay fairness, worker safeguards, and a circulating-capital stress test.
 6. **Transition blueprint** — Markdown, HTML, and JSON packets for the current sandbox: 30/60/90/180-day sequence, lit software, draft proposals, and fiduciary guardrails.
 
 Double-click `start.sh`, `start.command`, or `start.bat`. The launcher installs dependencies when `node_modules` is missing, picks the next free port if 5173 is busy, and opens the browser.

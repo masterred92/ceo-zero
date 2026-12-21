@@ -1,5 +1,6 @@
 import type { HudTuning } from "../graph/url-state";
 import { formatUsd } from "../engines/math";
+import { DEFAULT_AGENCY_PHI, agencyOverheadDrag } from "../engines/agency-drag";
 
 interface HudBarProps {
   hud: HudTuning;
@@ -60,6 +61,24 @@ export function HudBar({ hud, open, onToggle, onChange }: HudBarProps) {
               onChange={(event) => onChange({ ...hud, consumerSplit: Number(event.target.value) })}
             />
           </label>
+          <label>
+            Executive equity share {Math.round(hud.execEquityShare * 1000) / 10}%
+            <input
+              type="range"
+              min={0}
+              max={1}
+              step={0.005}
+              value={hud.execEquityShare}
+              onChange={(event) => onChange({ ...hud, execEquityShare: Number(event.target.value) })}
+            />
+          </label>
+          <p className="muted small">
+            Smithian agency drag {formatUsd(agencyOverheadDrag({
+              phi: DEFAULT_AGENCY_PHI,
+              execEquityShare: hud.execEquityShare,
+              operatingCashFlowUsd: hud.revenueUsd * 0.08,
+            }).agencyCostUsd)} on an illustrative operating-cash-flow share of 8% of revenue. phi is {DEFAULT_AGENCY_PHI}. A higher executive equity share lowers the drag. Not a named firm.
+          </p>
           <p className="muted small">
             Sliders are illustrative sandbox controls. They are not figures from any named real company.
           </p>

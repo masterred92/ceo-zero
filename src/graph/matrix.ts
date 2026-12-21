@@ -1,4 +1,4 @@
-import type { CompanyTier, GraphDataset, GraphNode } from "../types";
+import type { CompanyTier, EconomicClass, GraphDataset, GraphNode } from "../types";
 
 export type MatrixSortKey = "label" | "redundancy" | "consumer" | "shareholder" | "startup" | "midmarket" | "sp500";
 
@@ -7,6 +7,7 @@ export interface MatrixRow {
   label: string;
   replacement: string;
   tags: string[];
+  economicClass?: EconomicClass;
   startup: number;
   midmarket: number;
   sp500: number;
@@ -50,6 +51,7 @@ export function buildRedundancyMatrix(graph: GraphDataset): MatrixRow[] {
         label: node.label,
         replacement: node.replacementModuleId ?? "",
         tags: node.tags,
+        economicClass: node.economicClass,
         startup,
         midmarket,
         sp500,
@@ -74,10 +76,16 @@ export function sortMatrix(rows: MatrixRow[], key: MatrixSortKey, direction: "as
   return direction === "desc" ? sorted.reverse() : sorted;
 }
 
-export function filterMatrix(rows: MatrixRow[], query: string, captureOnly: boolean): MatrixRow[] {
+export function filterMatrix(
+  rows: MatrixRow[],
+  query: string,
+  captureOnly: boolean,
+  economicClass: EconomicClass | "all" = "all",
+): MatrixRow[] {
   const needle = query.trim().toLowerCase();
   return rows.filter((row) => {
     if (captureOnly && !row.captureLinked) return false;
+    if (economicClass !== "all" && row.economicClass !== economicClass) return false;
     if (!needle) return true;
     return row.label.toLowerCase().includes(needle) || row.tags.some((tag) => tag.includes(needle));
   });

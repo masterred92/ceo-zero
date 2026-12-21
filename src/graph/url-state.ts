@@ -6,6 +6,7 @@ export interface HudTuning {
   overheadPoolUsd: number;
   captureIntensity: number;
   consumerSplit: number;
+  execEquityShare: number;
 }
 
 export interface SandboxUrlState {
@@ -21,6 +22,7 @@ export const DEFAULT_HUD: HudTuning = {
   overheadPoolUsd: 55_000_000,
   captureIntensity: 0.72,
   consumerSplit: 0.55,
+  execEquityShare: 0.015,
 };
 
 const TIERS: TierFilter[] = ["all", "sp500", "midmarket", "startup"];
@@ -59,6 +61,7 @@ export function decodeSandboxHash(hash: string): SandboxUrlState | null {
       overheadPoolUsd: readNumber(parsed.hud?.overheadPoolUsd, DEFAULT_HUD.overheadPoolUsd, 0, 1_000_000_000_000),
       captureIntensity: readNumber(parsed.hud?.captureIntensity, DEFAULT_HUD.captureIntensity, 0, 1),
       consumerSplit: readNumber(parsed.hud?.consumerSplit, DEFAULT_HUD.consumerSplit, 0, 1),
+      execEquityShare: readNumber(parsed.hud?.execEquityShare, DEFAULT_HUD.execEquityShare, 0, 1),
     };
     const customDuties = Array.isArray(parsed.customDuties) ? parsed.customDuties.filter(isCustomDuty) : [];
     return { tier, layout, replaced, hud, customDuties };

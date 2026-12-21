@@ -62,3 +62,18 @@ Some state statutes allow a benefit corporation or similar charter language that
 - Any engine override, which should be minuted
 
 If you plan a real proposal, bylaw, or compensation change, take the draft to qualified counsel.
+
+## Patronage rebate and overhead yardstick
+
+The proxy forge includes an educational Rule 14a-8 draft for a year-end customer patronage rebate and a published per-unit executive-overhead yardstick. The rebate moves fixed-cost savings to buyers without instructing a price below marginal cost. An optional average-cost ceiling can lower the ceiling as fixed overhead falls while remaining fixed costs stay recovered. The draft is not a filing.
+
+## Smithian copartnery for the human council
+
+Duties that bear Knightian uncertainty stay with named people. The illustrative contract for that council has four terms:
+
+1. Non-transferable locked equity co-investment for the full tenure.
+2. A first-loss tranche with extended liability for bad-faith default or negligent capital impairment.
+3. Multi-year deferred surplus payouts with clawbacks, and no short-term annual cash bonus.
+4. A charter-fixed administrative stipend that does not increase, and no authority for the council to set its own pay.
+
+The transition blueprint repeats these four terms. They are an educational design, not a compensation plan and not legal advice.

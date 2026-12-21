@@ -1,9 +1,10 @@
 import type { GraphDataset } from "../types";
+import { withEconomicClasses } from "./economic-class";
 import { EDGES } from "./edges";
 import { NODES } from "./nodes";
 
 export const GRAPH: GraphDataset = {
-  nodes: NODES,
+  nodes: withEconomicClasses(NODES),
   edges: EDGES,
 };
 

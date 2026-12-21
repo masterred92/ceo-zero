@@ -7,7 +7,8 @@ export type ProposalTemplateId =
   | "pay-cap"
   | "capital-allocation-disclosure"
   | "golden-parachute-elimination"
-  | "board-interlock-ban";
+  | "board-interlock-ban"
+  | "patronage-yardstick";
 
 export interface ProxyForgeInput {
   templateId: ProposalTemplateId;
@@ -79,6 +80,15 @@ const TEMPLATE_META: Record<
       `Interlocking directorates can soften pay scrutiny when directors evaluate one another's compensation. A cooling-off and recusal rule reduces reciprocal leniency. ${input.proponentName} requests this policy as a structural independence safeguard.`,
     bylaw: () =>
       `Independence bylaw: A director shall not serve on the compensation committee while an interlocking employment or board relationship exists with a Company executive, including a three-year lookback.`,
+  },
+  "patronage-yardstick": {
+    title: "Patronage Rebate and Overhead Yardstick",
+    resolved: (input) =>
+      `RESOLVED: Shareholders of ${input.companyName} request a policy that executive-overhead savings below a disclosed baseline be returned to customers as a year-end patronage rebate, and that per-unit executive overhead be published annually as a yardstick.`,
+    support: (input) =>
+      `Fixed overhead does not enter the marginal condition that clears price and quantity. In a concentrated market a cut can raise owner cash flow and leave the shelf price unchanged. A patronage rebate remits the measured saving without moving the list price or pricing below marginal cost. A published per-unit yardstick lets buyers and rivals see bloat. ${input.proponentName} requests disclosure and a rebate rule, not day-to-day price management.`,
+    bylaw: (input) =>
+      `Bylaw for ${input.companyName}: The Corporation shall measure executive overhead against a disclosed baseline. Savings below that baseline shall be paid to customers as a year-end patronage rebate. The Corporation shall publish per-unit executive overhead each year. The rebate shall not require a price below marginal cost. An optional average-cost ceiling may be adopted by the Board so that a lower fixed overhead lowers the ceiling while remaining fixed costs stay recovered.`,
   },
 };
 
@@ -170,8 +180,8 @@ export const PROXY_FORGE_PRESETS: Record<string, ProxyForgeInput> = {
     proponentName: "Illustrative Shareholder",
     includeBylaw: true,
   },
-  "board-interlock-ban": {
-    templateId: "board-interlock-ban",
+  "patronage-yardstick": {
+    templateId: "patronage-yardstick",
     companyName: "Illustrative Public Company",
     proponentName: "Illustrative Shareholder",
     includeBylaw: true,

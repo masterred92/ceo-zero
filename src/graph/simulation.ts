@@ -118,6 +118,7 @@ export function applyPreset(ids: string[], current: ReplacementMap, on: boolean)
 export function fullCeoZero(graph: GraphDataset): ReplacementMap {
   const next: ReplacementMap = {};
   for (const node of graph.nodes) {
+    if (node.economicClass === "knightian") continue;
     if (node.layer === "duty" || node.layer === "csuite" || node.layer === "failure") {
       next[node.id] = true;
     }
