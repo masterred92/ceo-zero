@@ -389,6 +389,22 @@ table.matrix th {
   gap: 16px;
 }
 
+.compare-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.table-scroll {
+  overflow-x: auto;
+}
+
+.field input[type="range"] {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
 .card {
   border: 1px solid var(--line);
   background: var(--panel-solid);
@@ -399,7 +415,7 @@ table.matrix th {
 
 .chart {
   width: 100%;
-  min-height: 120px;
+  min-height: 180px;
 }
 
 .word-meter {
@@ -567,7 +583,8 @@ pre.report {
   }
   .workspace,
   .workbench-grid,
-  .compare {
+  .compare,
+  .compare-3 {
     grid-template-columns: 1fr;
   }
   .stage-wrap,

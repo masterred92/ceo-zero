@@ -29,6 +29,8 @@ The Proxy Forge:
 
 A 14a-8 proposal is often precatory. Binding bylaw amendments depend on state law and the charter. Confirm current SEC staff guidance before any submission.
 
+The forge also drafts an exogenous-yardstick and tapered shared-savings proposal. That draft contrasts naive cost-plus, where marginal cost-cutting retention is zero, with a peer benchmark that excludes the firm and a rebate that returns 70 percent of incremental savings while the firm keeps the rest. The draft is educational. It is not a filing.
+
 ## Say-on-Pay
 
 Public companies generally hold an advisory shareholder vote on named-executive compensation. A weak vote does not by itself rewrite contracts. Boards can still treat the vote as a mandate to adopt a pay cap, end peer-group ratchets, or require a second vote above a threshold.

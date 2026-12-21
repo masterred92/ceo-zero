@@ -40,7 +40,9 @@ export type WorkbenchToolId =
   | "mandate-kernel"
   | "pay-fairness"
   | "community-safeguards"
-  | "economy-stress";
+  | "economy-stress"
+  | "institutional-ledger"
+  | "macro-simulator";
 
 export interface TierProfile {
   applicable: boolean;

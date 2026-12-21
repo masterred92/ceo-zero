@@ -50,8 +50,11 @@ All engines in `src/engines/` are deterministic and side-effect free:
 | `ma-scorer` | Go / Pause / Reject governance memo |
 | `ledger-synthesizer` | GAAP-first earnings narrative |
 | `audit-pay-cap` | Pay ratio, clawback, chair, and interlock rules |
+| `institutional-ledger` | Integer-cent double-entry books, penny-conserving savings split, seeded liquidity stress, and a hash-chained approval log |
+| `macro-simulator` | Illustrative Solow-Swan paths for full rebates, the golden-rule split, and status-quo executive rent |
+| `incentive-pricing` | Naive cost-plus, exogenous yardstick, and tapered shared-savings retention |
 
-The workbench and CLI call the same functions.
+The workbench and CLI call the same functions. The institutional ledger uses `BigInt` cents and a synchronous SHA-256 so the same module runs in the browser and in Node.
 
 ## UI
 

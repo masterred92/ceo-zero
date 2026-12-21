@@ -36,10 +36,14 @@ import { asBoolean, asNumber, parseCsv, parseJsonObject } from "../lib/csv";
 import { downloadJson, downloadMarkdown } from "../lib/download";
 import { BarChart, SplitChart } from "./Charts";
 import { CommunityTool, EconomyStressTool, FilingTool, MandateTool, PayFairnessTool, VoteTool, WaterfallTool } from "./Suite";
+import { InstitutionalPanel } from "./InstitutionalPanel";
+import { MacroPanel } from "./MacroPanel";
 
 const TOOLS: { id: WorkbenchToolId; label: string }[] = [
   { id: "capital-allocator", label: "Capital Allocator" },
   { id: "savings-simulator", label: "Savings Simulator" },
+  { id: "institutional-ledger", label: "Institutional Ledger" },
+  { id: "macro-simulator", label: "Macro & Golden Rule" },
   { id: "proxy-forge", label: "Proxy & Bylaw Forge" },
   { id: "decision-router", label: "Decision Router" },
   { id: "ma-scorer", label: "M&A Red-Flag Scorer" },
@@ -77,6 +81,8 @@ export function Workbench({ tool, onTool, graph, replaced, tier, hud }: Workbenc
       </div>
       {tool === "capital-allocator" && <AllocatorTool />}
       {tool === "savings-simulator" && <SavingsTool seed={savingsSeed} />}
+      {tool === "institutional-ledger" && <InstitutionalPanel />}
+      {tool === "macro-simulator" && <MacroPanel />}
       {tool === "proxy-forge" && <ProxyTool />}
       {(tool === "decision-router" || tool === "raci-protocol") && <RouterTool raciOnly={tool === "raci-protocol"} />}
       {tool === "ma-scorer" && <MaTool />}
@@ -417,7 +423,19 @@ function SavingsTool({ seed }: { seed: SavingsInput | null }) {
             <option value="patronage-dividend">Customer patronage dividend</option>
             <option value="atc-ceiling">Average-cost price ceiling</option>
             <option value="yardstick-disclosure">Yardstick overhead disclosure</option>
+            <option value="naive-cost-plus">Naive cost-plus</option>
+            <option value="exogenous-yardstick">Exogenous yardstick</option>
+            <option value="tapered-shared-savings">Tapered shared-savings rebate</option>
           </select>
+        </label>
+        <label className="field">
+          <span>Shared-savings theta (0 to 1, exclusive)</span>
+          <input
+            type="number"
+            step="0.01"
+            value={input.sharedSavingsTheta ?? 0.7}
+            onChange={(event) => setInput({ ...input, sharedSavingsTheta: asNumber(event.target.value), illustrative: false })}
+          />
         </label>
         <label className="field">
           <span>Executive equity share 0-1</span>
@@ -481,6 +499,20 @@ function SavingsTool({ seed }: { seed: SavingsInput | null }) {
               ))}
             </div>
           )}
+          <div className="compare-3">
+            {result.incentives.mechanisms.map((row) => (
+              <div className="card" key={row.id}>
+                <h3>{row.label}</h3>
+                <p className="small">{row.formula}</p>
+                <p className="small">Marginal retention {(row.marginalRetentionRate * 100).toFixed(0)}%</p>
+                {row.priceUsd !== null && <p className="small">Price {row.priceUsd}</p>}
+                {row.id === "tapered-shared-savings" && <p className="small">Rebate per unit {row.rebatePerUnitUsd}</p>}
+                {row.xInefficiencyWarning && <p className="error small">{row.xInefficiencyWarning}</p>}
+                {!row.xInefficiencyWarning && <p className="small muted">{row.summary}</p>}
+              </div>
+            ))}
+          </div>
+          <p className="small muted">{result.incentives.notes[0]}</p>
         </div>
         )}
         {pinned && result && (

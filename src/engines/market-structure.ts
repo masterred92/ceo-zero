@@ -2,7 +2,14 @@ import { round } from "./math";
 
 export type MarketStructure = "competitive" | "monopolistic-competition" | "oligopoly" | "monopoly";
 export type PassThroughRegime = "market-only" | "charter-mandated";
-export type CharterMechanism = "none" | "patronage-dividend" | "atc-ceiling" | "yardstick-disclosure";
+export type CharterMechanism =
+  | "none"
+  | "patronage-dividend"
+  | "atc-ceiling"
+  | "yardstick-disclosure"
+  | "naive-cost-plus"
+  | "exogenous-yardstick"
+  | "tapered-shared-savings";
 
 export const MARKET_STRUCTURES: MarketStructure[] = [
   "competitive",
@@ -16,6 +23,9 @@ export const CHARTER_MECHANISMS: CharterMechanism[] = [
   "patronage-dividend",
   "atc-ceiling",
   "yardstick-disclosure",
+  "naive-cost-plus",
+  "exogenous-yardstick",
+  "tapered-shared-savings",
 ];
 
 export interface LernerBenchmark {
@@ -99,6 +109,45 @@ export function transitionTrajectory(
       year,
       consumerPassThrough: round(Math.max(share, structure === "competitive" ? [0.2, 0.65, 1][index] ?? share : share), 4),
       shareholderShare: round(1 - Math.max(share, structure === "competitive" ? [0.2, 0.65, 1][index] ?? share : share), 4),
+      narrative: lines[index] ?? "",
+    }));
+  }
+  if (mechanism === "naive-cost-plus") {
+    const lines = [
+      "Year 1. Naive cost-plus sets price at this firm's own average total cost. A further cost cut lowers the price again, so the firm keeps none of the marginal saving.",
+      "Year 5. The X-inefficiency remains. The firm has no marginal reason to cut cost below the ceiling.",
+      "Year 10. Cost-plus still reimburses waste. This is a warning case, not the recommended charter rule.",
+    ];
+    return ([1, 5, 10] as const).map((year, index) => ({
+      year,
+      consumerPassThrough: round(share, 4),
+      shareholderShare: round(1 - share, 4),
+      narrative: lines[index] ?? "",
+    }));
+  }
+  if (mechanism === "exogenous-yardstick") {
+    const lines = [
+      "Year 1. The exogenous yardstick sets price from peer average total cost and leaves this firm out of its own benchmark.",
+      "Year 5. A further cost cut does not move the yardstick price, so the firm keeps the marginal saving.",
+      "Year 10. The benchmark stays exogenous. It does not require the firm to price at its own average cost.",
+    ];
+    return ([1, 5, 10] as const).map((year, index) => ({
+      year,
+      consumerPassThrough: round(share, 4),
+      shareholderShare: round(1 - share, 4),
+      narrative: lines[index] ?? "",
+    }));
+  }
+  if (mechanism === "tapered-shared-savings") {
+    const lines = [
+      "Year 1. The tapered rebate returns theta of the incremental saving below the baseline. The list price stays put.",
+      "Year 5. The firm keeps 1 - theta of a further cut, so the cost-cutting incentive stays positive.",
+      "Year 10. The rebate continues while cost stays below the disclosed baseline.",
+    ];
+    return ([1, 5, 10] as const).map((year, index) => ({
+      year,
+      consumerPassThrough: round(share, 4),
+      shareholderShare: round(1 - share, 4),
       narrative: lines[index] ?? "",
     }));
   }

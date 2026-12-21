@@ -8,7 +8,8 @@ export type ProposalTemplateId =
   | "capital-allocation-disclosure"
   | "golden-parachute-elimination"
   | "board-interlock-ban"
-  | "patronage-yardstick";
+  | "patronage-yardstick"
+  | "yardstick-shared-savings";
 
 export interface ProxyForgeInput {
   templateId: ProposalTemplateId;
@@ -89,6 +90,15 @@ const TEMPLATE_META: Record<
       `Fixed overhead does not enter the marginal condition that clears price and quantity. In a concentrated market a cut can raise owner cash flow and leave the shelf price unchanged. A patronage rebate remits the measured saving without moving the list price or pricing below marginal cost. A published per-unit yardstick lets buyers and rivals see bloat. ${input.proponentName} requests disclosure and a rebate rule, not day-to-day price management.`,
     bylaw: (input) =>
       `Bylaw for ${input.companyName}: The Corporation shall measure executive overhead against a disclosed baseline. Savings below that baseline shall be paid to customers as a year-end patronage rebate. The Corporation shall publish per-unit executive overhead each year. The rebate shall not require a price below marginal cost. An optional average-cost ceiling may be adopted by the Board so that a lower fixed overhead lowers the ceiling while remaining fixed costs stay recovered.`,
+  },
+  "yardstick-shared-savings": {
+    title: "Exogenous Yardstick and Tapered Shared-Savings",
+    resolved: (input) =>
+      `RESOLVED: Shareholders of ${input.companyName} request that the Board adopt a policy with three pricing rules. Do not set price equal to the Company's own average total cost. Benchmark price to the average total cost of a disclosed peer group that excludes the Company. Pay customers a tapered shared-savings rebate equal to 70 percent of incremental unit-cost savings below a disclosed baseline, and let the Company retain the other 30 percent.`,
+    support: (input) =>
+      `A naive cost-plus rule sets price at the firm's own average total cost. Price then falls one-for-one with a cost cut, so marginal cost-cutting retention is zero and waste can be recovered in the price. That is X-inefficiency. An exogenous yardstick sets this firm's price from the average total cost of other firms and leaves the firm out of its own benchmark. Its own cost does not move that price, so a further cut stays with the firm. A tapered rebate returns part of measured savings below a baseline to customers and leaves the rest with the firm. Buyers share the gain, and the firm still has a reason to cut cost. ${input.proponentName} requests a charter rule and a published baseline. This proposal does not direct day-to-day prices and does not ask the Board to price below marginal cost.`,
+    bylaw: () =>
+      `Pricing bylaw: The Corporation shall not use its own average total cost as the price. Price shall be benchmarked to the average total cost of a disclosed peer group that excludes the Corporation. Customers shall receive a rebate of 70 percent of incremental unit-cost savings below a disclosed baseline. The Corporation retains the other 30 percent. The rebate shall not require a price below marginal cost.`,
   },
 };
 
@@ -182,6 +192,12 @@ export const PROXY_FORGE_PRESETS: Record<string, ProxyForgeInput> = {
   },
   "patronage-yardstick": {
     templateId: "patronage-yardstick",
+    companyName: "Illustrative Public Company",
+    proponentName: "Illustrative Shareholder",
+    includeBylaw: true,
+  },
+  "yardstick-shared-savings": {
+    templateId: "yardstick-shared-savings",
     companyName: "Illustrative Public Company",
     proponentName: "Illustrative Shareholder",
     includeBylaw: true,
