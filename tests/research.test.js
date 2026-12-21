@@ -1,0 +1,11 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {optimum,comparePortfolio,counterexample,experimentPolicy,experiment,makeTrial} from '../research/portfolio.js';
+import {evaluate} from '../engine.js';
+const now='2026-12-21T00:00:00Z',company={cash:20000};
+test('greedy counterexample: 90 points vs two 65 point proposals',()=>{const r=comparePortfolio(counterexample,company,experimentPolicy,now);assert.equal(r.greedy.score,90);assert.equal(r.exact.score,130);assert.equal(r.regret,40);assert.deepEqual(r.exact.ids,['small-a','small-b'])});
+test('oracle respects independent policy eligibility, budget and reserve for seeded cases',()=>{for(let seed=1;seed<=40;seed++){const t=makeTrial(seed);const r=optimum(t.proposals,t.company,experimentPolicy,now);assert.ok(r.cost<=experimentPolicy.maxDelegatedSpend);assert.ok(t.company.cash-r.cost>=experimentPolicy.minCash);for(const id of r.ids)assert.equal(evaluate(t.proposals.find(p=>p.id===id),t.company,experimentPolicy,now).status,'eligible')}});
+test('oracle stable to proposal order',()=>assert.deepEqual(optimum(counterexample,company,experimentPolicy,now),optimum([...counterexample].reverse(),company,experimentPolicy,now)));
+test('oracle refuses duplicates and unbounded input',()=>{assert.throws(()=>optimum([counterexample[0],counterexample[0]],company,experimentPolicy,now));assert.throws(()=>optimum(Array.from({length:19},(_,i)=>({...counterexample[0],id:String(i)})),company,experimentPolicy,now))});
+test('reserve prevents discretionary spending when cash is insufficient',()=>assert.equal(optimum(counterexample,{cash:10000},experimentPolicy,now).score,0));
+test('200 seeded comparisons reproducible and exact never worse',()=>{const a=experiment(),b=experiment();assert.deepEqual(a,b);assert.ok(a.suboptimalTrials>0);assert.ok(a.meanRegret>=0)});

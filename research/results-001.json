@@ -1,0 +1,27 @@
+{
+  "trials": 200,
+  "firstSeed": 1,
+  "suboptimalTrials": 65,
+  "suboptimalPct": 32.5,
+  "meanRegret": 13.053250000000006,
+  "worstRegret": 155.1,
+  "counterexample": {
+    "greedy": {
+      "ids": [
+        "large"
+      ],
+      "cost": 10000,
+      "score": 90
+    },
+    "exact": {
+      "ids": [
+        "small-a",
+        "small-b"
+      ],
+      "cost": 10000,
+      "score": 130
+    },
+    "regret": 40
+  },
+  "limitations": "Synthetic in-sample portfolios; additive assumed scores, no interaction effects, causal outcomes or real business performance."
+}
