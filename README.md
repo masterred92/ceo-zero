@@ -1,2 +1,85 @@
-# ceo-zero
-Interactive corporate governance spiderweb and open-source software suite for automating redundant CEO and C-suite functions to save consumers money and maximize shareholder value.
+# CEO-Zero
+
+CEO-Zero is an open-source governance spiderweb and working software suite. It decomposes CEO and C-suite work into atomic duties, maps capture and rent-seeking failure modes, and replaces routine executive overhead with deterministic, auditable engines.
+
+The aim is lower prices for consumers and higher long-term free-cash-flow yield for owners, across S&P 500 public companies, mid-market enterprises, and venture or growth startups.
+
+Built-in company profiles are **illustrative archetypes**. They are not extracts from any real issuer. Paste figures from a 10-K or DEF 14A when you want a live case.
+
+## Quick start
+
+```bash
+npm install
+npm run dev
+```
+
+Then open `http://127.0.0.1:5173`.
+
+Double-click launchers:
+
+- macOS: `start.command`
+- Linux: `start.sh`
+- Windows: `start.bat`
+
+Production build:
+
+```bash
+npm run build
+npm run preview
+```
+
+## What you get
+
+1. **Corporate Governance Spiderweb** — 71 nodes and 173 typed edges across six layers: C-suite overhead, 34 CEO duties, failure modes, replacement software, legal hooks, and consumer/shareholder outcomes.
+2. **Make Redundant simulation** — toggle duties or C-suite roles, sever capture edges, light replacement modules, and watch live counters for redundancy, overhead freed, consumer price relief, shareholder FCF lift, and decision latency saved.
+3. **Redundancy matrix** — compare every duty across Startup, Mid-Market, and S&P 500 tiers; sort by redundancy, consumer impact, or shareholder impact.
+4. **Workbench + CLI** — capital allocator, savings simulator, Rule 14a-8 proxy forge, decision router, M&A red-flag scorer, plus ledger and pay-cap tools.
+
+## Architecture
+
+```
+                 ┌─────────────────────────────┐
+                 │  React + Vite workbench     │
+                 │  spiderweb · matrix · tools │
+                 └──────────────┬──────────────┘
+                                │
+          ┌─────────────────────┼─────────────────────┐
+          ▼                     ▼                     ▼
+   graph dataset          simulation            TypeScript engines
+   6 layers               counters/paths        allocator, savings,
+   typed edges            capture sever         proxy, router, M&A
+                                │
+                                ▼
+                           CLI (npm run cli)
+```
+
+## CLI examples
+
+```bash
+npm run cli -- help
+npm run cli -- capital-allocator --preset illustrative-sp500-retailer
+npm run cli -- savings-simulator --preset illustrative-midmarket-manufacturer --json
+npm run cli -- proxy-forge --template independent-chair --markdown
+npm run cli -- decision-router --preset exception-week
+npm run cli -- ma-scorer --preset empire-adjacent-banner --markdown
+npm run cli -- graph-integrity --json
+```
+
+## Tests
+
+```bash
+npm test
+npm run typecheck
+npm run build
+```
+
+## Documentation
+
+- [Redundancy matrix](docs/REDUNDANCY-MATRIX.md)
+- [Legal and governance playbook](docs/LEGAL-GOVERNANCE-PLAYBOOK.md) — educational reference, not legal advice
+- [Consumer and shareholder model](docs/CONSUMER-SHAREHOLDER-MODEL.md)
+- [Architecture](docs/ARCHITECTURE.md)
+
+## License
+
+MIT. See [LICENSE](LICENSE).

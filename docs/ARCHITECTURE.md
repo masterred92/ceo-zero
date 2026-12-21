@@ -1,0 +1,67 @@
+# Architecture
+
+CEO-Zero is a local-first TypeScript monorepo-style app: one Vite React client, one shared engine library, and one CLI.
+
+## Graph model
+
+`src/data/nodes.ts` and `src/data/edges.ts` define a directed multiset of governance facts.
+
+Layers:
+
+1. C-suite and executive overhead
+2. Decomposed CEO duties
+3. Governance failure modes and rent-seeking traps
+4. Open-source replacement software
+5. Legal and governance hooks
+6. Consumer and shareholder outcomes
+
+Each node carries tier profiles for S&P 500, mid-market, and startup: applicability, redundancy score, overhead, and visual weight. Edges are typed (`owns`, `replaces`, `enables`, `captures`, `mitigates`, `produces`, `distorts`, `adopts`, `reports`). Capture edges are marked so the simulator can sever them.
+
+`src/graph/integrity.ts` rejects dangling edges, duplicate ids, invalid scores, and missing layers.
+
+## Layout and interaction
+
+`src/graph/layout.ts` seeds force, concentric radial, and layered-flow positions. Force mode continues a lightweight repulsion/attraction step in the browser. The spiderweb supports pan, zoom, fit-to-screen, search jump, hover dimming, path tracing, minimap, pulse particles on active replacement paths, and SVG/JSON export.
+
+## Simulation
+
+`src/graph/simulation.ts` computes:
+
+- redundancy percentage from duty scores and weights
+- annual executive overhead freed from replaced C-suite nodes
+- consumer price relief and shareholder FCF lift from a 55/45 split of freed cash plus decision-drag relief
+- decision latency days saved
+- severed capture-edge count
+
+Presets automate routine approvals, attack board capture, or enter full CEO-Zero mode.
+
+## Engines
+
+All engines in `src/engines/` are deterministic and side-effect free:
+
+| Engine | Role |
+| --- | --- |
+| `capital-allocator` | NPV, ROIC vs WACC, payback, base-rate haircuts, empire penalties |
+| `savings-simulator` | Overhead replacement and consumer/owner split |
+| `proxy-forge` | Rule 14a-8 drafts with a 500-word check |
+| `decision-router` | KPI z-scores, spend thresholds, RACI-as-code |
+| `ma-scorer` | Go / Pause / Reject governance memo |
+| `ledger-synthesizer` | GAAP-first earnings narrative |
+| `audit-pay-cap` | Pay ratio, clawback, chair, and interlock rules |
+
+The workbench and CLI call the same functions.
+
+## UI
+
+- `Spiderweb` renders the graph
+- `Inspector` shows duty anatomy and opens the matching live tool
+- `MatrixView` is the board-capture heatmap and redundancy matrix
+- `Workbench` hosts interactive tools with charts, scenario pins, JSON/CSV paste, and downloads
+
+## CLI
+
+`src/cli/index.ts` exposes `runCli` for tests and process entry. Commands support `--json` and `--markdown`.
+
+## Testing
+
+Vitest covers engines, graph integrity, simulation, matrix sorting, CSV parsing, and CLI end-to-end output.
