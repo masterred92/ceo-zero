@@ -92,16 +92,17 @@ export function forgeProposal(input: ProxyForgeInput): ProxyForgeResult {
   const resolved = meta.resolved(input);
   const extra = input.extraSupport?.trim();
   const supportingStatement = extra ? `${meta.support(input)} ${extra}` : meta.support(input);
-  const proposalText = `${meta.title}\n\n${resolved}\n\nSupporting statement:\n${supportingStatement}`;
+  const proposalText = `${resolved}\n\n${supportingStatement}`;
   const count = wordCount(proposalText);
   const withinWordLimit = count <= RULE_14A8_WORD_LIMIT;
   const bylawAmendment = input.includeBylaw ? meta.bylaw(input) : null;
 
   const complianceNotes = [
-    `Word count ${count} / ${RULE_14A8_WORD_LIMIT} under the common Rule 14a-8 supporting-statement practice.`,
+    `Word count ${count} / ${RULE_14A8_WORD_LIMIT}. The count covers the resolved clause and supporting statement only.`,
+    "Staff practice for Rule 14a-8 excludes the proposal title and the proponent caption. Hyphenated compounds count as one word. Words inside the statement, including a name used in a sentence, still count.",
     withinWordLimit
-      ? "Draft is within the 500-word ceiling used by this forge."
-      : "Draft exceeds 500 words. Shorten the supporting statement before any filing use.",
+      ? "Draft is within the 500-word ceiling. Download is allowed."
+      : "Draft exceeds 500 words. Shorten the supporting statement. This forge blocks filing-ready download until the draft is within the ceiling.",
     "This draft is an educational template, not legal advice, and not a filing.",
     "Eligibility, ownership, timing, and no-action practice must be confirmed against current SEC rules and company bylaws.",
     "Rule 14a-8 proposals are typically precatory unless state law and the charter allow a binding bylaw amendment.",

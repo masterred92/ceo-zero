@@ -62,7 +62,8 @@ When nodes are marked redundant:
 - **Redundancy %** is the weighted share of visible duty redundancy scores that have been replaced
 - **Overhead freed** sums C-suite overhead × redundancy score for replaced C-suite nodes at the active tier
 - Decision-drag relief scales with replaced duties and tier
-- Consumer relief takes 55% of total freed cash in the live counter; shareholder FCF lift takes 45%
+- Consumer relief and shareholder FCF lift follow the live HUD consumer split. The default split is 55% consumer and 45% owner. A 0% consumer split keeps the whole pool with owners.
+- Of the owner pool, the org waterfall shows a separate frontline/R&D share. The default share is 35% of that owner pool. It is not a second source of cash.
 - **Latency saved** adds 2.4 days per redundancy-weighted duty, with an extra weight for approval-tagged duties, plus 1.8 days per replaced C-suite node
 
 These live counters are teaching instruments. Use the savings simulator when you want a case with explicit prices, units, and filing inputs.

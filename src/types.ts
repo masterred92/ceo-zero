@@ -31,7 +31,13 @@ export type WorkbenchToolId =
   | "ma-scorer"
   | "ledger-synthesizer"
   | "raci-protocol"
-  | "audit-pay-cap";
+  | "audit-pay-cap"
+  | "filing-extract"
+  | "waterfall"
+  | "vote-simulator"
+  | "mandate-kernel"
+  | "pay-fairness"
+  | "community-safeguards";
 
 export interface TierProfile {
   applicable: boolean;

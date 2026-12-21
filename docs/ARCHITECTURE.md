@@ -31,7 +31,7 @@ Sandbox state is encoded in the URL hash. Custom duties are injected into the li
 
 - redundancy percentage from duty scores and weights
 - annual executive overhead freed from replaced C-suite nodes
-- consumer price relief and shareholder FCF lift from a 55/45 split of freed cash plus decision-drag relief
+- consumer price relief and shareholder FCF lift from the HUD consumer split (default 55/45, and a 0% split is preserved)
 - decision latency days saved
 - severed capture-edge count
 

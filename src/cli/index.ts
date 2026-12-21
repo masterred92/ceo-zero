@@ -8,6 +8,15 @@ import { DECISION_ROUTER_PRESETS, routeDecisions } from "../engines/decision-rou
 import { MA_SCORER_PRESETS, scoreDeal } from "../engines/ma-scorer";
 import { LEDGER_PRESETS, synthesizeLedger } from "../engines/ledger-synthesizer";
 import { evaluatePayCap, PAY_CAP_PRESETS } from "../engines/audit-pay-cap";
+import { buildBlueprint } from "../engines/blueprint";
+import { extractFiling, FILING_SAMPLE } from "../engines/filing-extract";
+import { assessMandatePortfolio, compareMandate, MANDATE_POLICY_PRESET, MANDATE_PRESETS, MANDATE_REGRET_EXAMPLE } from "../engines/mandate-kernel";
+import { simulateVote, VOTE_PRESETS } from "../engines/vote-simulator";
+import { auditPayFairness, PAY_FAIRNESS_PRESET } from "../engines/pay-fairness";
+import { assessCommunityOutcomes, COMMUNITY_PRESET, referenceWage } from "../engines/community-safeguards";
+import { buildOrgWaterfall } from "../engines/waterfall";
+import { computeCounters, fullCeoZero } from "../graph/simulation";
+import { DEFAULT_HUD } from "../graph/url-state";
 import { formatTable, parseArgv } from "./format";
 
 export interface CliResult {
@@ -27,9 +36,41 @@ function emit(data: unknown, markdown: string, table: string, flags: Record<stri
   return `${table}\n`;
 }
 
+const COMMAND_FLAGS: Record<string, string[]> = {
+  help: ["help", "json", "markdown"],
+  "capital-allocator": ["preset", "json", "markdown", "help"],
+  "savings-simulator": ["preset", "json", "markdown", "help"],
+  "proxy-forge": ["template", "company", "proponent", "json", "markdown", "help"],
+  "decision-router": ["preset", "json", "markdown", "help"],
+  "ma-scorer": ["preset", "json", "markdown", "help"],
+  "ledger-synthesizer": ["preset", "json", "markdown", "help"],
+  "audit-pay-cap": ["preset", "json", "markdown", "help"],
+  "graph-integrity": ["json", "help"],
+  blueprint: ["json", "markdown", "help"],
+  "filing-extract": ["json", "markdown", "help"],
+  "vote-simulator": ["preset", "json", "markdown", "help"],
+  "mandate-kernel": ["preset", "json", "markdown", "help"],
+  "pay-fairness": ["json", "markdown", "help"],
+  "community-safeguards": ["json", "markdown", "help"],
+  waterfall: ["preset", "json", "markdown", "help"],
+};
+
+function assertFlags(command: string, flags: Record<string, string | boolean>): void {
+  const allowed = new Set(COMMAND_FLAGS[command] ?? []);
+  for (const [key, value] of Object.entries(flags)) {
+    if (!allowed.has(key)) throw new Error(`Unknown flag: --${key}`);
+    if (key !== "json" && key !== "markdown" && key !== "help" && typeof value !== "string") {
+      throw new Error(`--${key} requires a value.`);
+    }
+  }
+  if (flags.json && flags.markdown) throw new Error("Choose either --json or --markdown.");
+}
+
 export function runCli(argv: string[]): CliResult {
   try {
     const { command, flags } = parseArgv(argv);
+    if (!COMMAND_FLAGS[command]) return { code: 1, stdout: "", stderr: `Unknown command: ${command}\n` };
+    assertFlags(command, flags);
     if (command === "help" || flags.help) {
       return {
         code: 0,
@@ -45,6 +86,13 @@ export function runCli(argv: string[]): CliResult {
           "  ledger-synthesizer [--preset name] [--json|--markdown]",
           "  audit-pay-cap [--preset name] [--json|--markdown]",
           "  graph-integrity [--json]",
+          "  blueprint [--json|--markdown]",
+          "  filing-extract [--json|--markdown]",
+          "  vote-simulator [--preset name] [--json|--markdown]",
+          "  mandate-kernel [--preset name] [--json|--markdown]",
+          "  pay-fairness [--json|--markdown]",
+          "  community-safeguards [--json|--markdown]",
+          "  waterfall [--preset baseline|full] [--json|--markdown]",
           "",
           "Built-in presets are illustrative archetypes, not real-company extracts.",
           "",
@@ -182,6 +230,117 @@ export function runCli(argv: string[]): CliResult {
         ],
       );
       return { code: 0, stdout: emit(result, result.markdown, table, flags), stderr: "" };
+    }
+
+    if (command === "blueprint") {
+      const replaced = fullCeoZero(GRAPH);
+      const counters = computeCounters(GRAPH, replaced, "all", DEFAULT_HUD);
+      const packet = buildBlueprint({
+        tier: "all",
+        hud: DEFAULT_HUD,
+        counters,
+        companyName: "Operator company",
+        proponentName: "Illustrative shareholder",
+        replaced: GRAPH.nodes.filter((node) => replaced[node.id]).map((node) => ({
+          id: node.id,
+          label: node.label,
+          layer: node.layer,
+          tags: node.tags,
+          tool: node.workbenchToolId,
+          guardrail: node.fiduciaryGuardrail,
+          legalPath: node.legalPath,
+        })),
+        remainingDuties: [],
+        software: GRAPH.nodes.filter((node) => node.layer === "software").map((node) => ({ id: node.id, label: node.label })),
+      });
+      return { code: 0, stdout: emit({ illustrative: true, markdown: packet.markdown }, packet.markdown, "CEO replacement blueprint\n", flags), stderr: "" };
+    }
+
+    if (command === "filing-extract") {
+      const extract = extractFiling(FILING_SAMPLE);
+      const table = formatTable(
+        ["Field", "Value"],
+        [
+          ["Pay ratio", extract.payRatio === null ? "n/a" : String(extract.payRatio)],
+          ["Price cut", extract.priceCutPerUnitUsd === null ? "n/a" : String(extract.priceCutPerUnitUsd)],
+          ["Per share", extract.dividendPerShareUsd === null ? "n/a" : String(extract.dividendPerShareUsd)],
+        ],
+      );
+      const markdown = ["# Filing extract", "", "Synthetic sample paste. Not a real filing.", ""].join("\n");
+      return { code: 0, stdout: emit(extract, markdown, table, flags), stderr: "" };
+    }
+
+    if (command === "vote-simulator") {
+      const preset = flagString(flags, "preset", "illustrative-dispersed");
+      const input = VOTE_PRESETS[preset];
+      if (!input) throw new Error(`Unknown preset: ${preset}`);
+      const result = simulateVote(input);
+      const table = formatTable(
+        ["Metric", "Value"],
+        [
+          ["Support %", String(result.supportPct)],
+          ["Passes", String(result.proposalPasses)],
+          ["Insider vote share %", String(result.insiderVoteSharePct)],
+        ],
+      );
+      const markdown = [`# ${result.label}`, "", ...result.notes.map((line) => `- ${line}`), ""].join("\n");
+      return { code: 0, stdout: emit(result, markdown, table, flags), stderr: "" };
+    }
+
+    if (command === "mandate-kernel") {
+      const presetName = flagString(flags, "preset", "illustrative-week");
+      const preset = MANDATE_PRESETS[presetName];
+      if (!preset) throw new Error(`Unknown preset: ${presetName}`);
+      const portfolio = assessMandatePortfolio(preset.proposals, preset.cashUsd, MANDATE_POLICY_PRESET, preset.now);
+      const regret = compareMandate(
+        MANDATE_REGRET_EXAMPLE,
+        20_000,
+        { ...MANDATE_POLICY_PRESET, minCashUsd: 10_000, maxDelegatedSpendUsd: 10_000 },
+        preset.now,
+      );
+      const table = formatTable(
+        ["Status", "Proposal", "Score"],
+        portfolio.map((row) => [row.selected ? `${row.status} selected` : row.status, row.title, String(row.score)]),
+      );
+      const markdown = [`# Mandate kernel`, "", `Regret on the constructed case: ${regret.regret}`, ""].join("\n");
+      return { code: 0, stdout: emit({ portfolio, regret }, markdown, table, flags), stderr: "" };
+    }
+
+    if (command === "pay-fairness") {
+      const result = auditPayFairness(PAY_FAIRNESS_PRESET, undefined, true);
+      const table = formatTable(
+        ["Cohort", "Suppressed", "Median total"],
+        result.cohorts.map((cohort) => [cohort.title, String(cohort.suppressed), cohort.medianTotalUsd === undefined ? "n/a" : String(cohort.medianTotalUsd)]),
+      );
+      const markdown = ["# Pay fairness diagnostic", "", ...result.limitations.map((line) => `- ${line}`), ""].join("\n");
+      return { code: 0, stdout: emit(result, markdown, table, flags), stderr: "" };
+    }
+
+    if (command === "community-safeguards") {
+      const market = referenceWage(COMMUNITY_PRESET.market);
+      const outcomes = assessCommunityOutcomes(COMMUNITY_PRESET.outcomes);
+      const table = formatTable(
+        ["Check", "Value"],
+        [
+          ["Reference floor", market.floorAnnualUsd === null ? "withheld" : String(market.floorAnnualUsd)],
+          ["Missing safeguards", outcomes.missingSafeguards.join(", ") || "none"],
+        ],
+      );
+      const markdown = ["# Worker and wage safeguards", "", outcomes.conclusion, ""].join("\n");
+      return { code: 0, stdout: emit({ market, outcomes }, markdown, table, flags), stderr: "" };
+    }
+
+    if (command === "waterfall") {
+      const preset = flagString(flags, "preset", "full");
+      if (preset !== "baseline" && preset !== "full") throw new Error(`Unknown preset: ${preset}`);
+      const replaced = preset === "full" ? fullCeoZero(GRAPH) : {};
+      const picture = buildOrgWaterfall(GRAPH, replaced, "sp500", DEFAULT_HUD);
+      const table = formatTable(
+        ["Use", "USD"],
+        picture.bars.map((bar) => [bar.label, String(bar.amountUsd)]),
+      );
+      const markdown = ["# Org and cost waterfall", "", ...picture.notes.map((line) => `- ${line}`), ""].join("\n");
+      return { code: 0, stdout: emit(picture, markdown, table, flags), stderr: "" };
     }
 
     return { code: 1, stdout: "", stderr: `Unknown command: ${command}\n` };

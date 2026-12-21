@@ -22,9 +22,9 @@ Eligible shareholders of public companies may submit proposals for inclusion in 
 
 The Proxy Forge:
 
-- drafts a resolved clause and supporting statement
-- counts words live
-- flags drafts over 500 words
+- counts the resolved clause and supporting statement, not the title
+- flags drafts over 500 words and the workbench blocks download until the draft is shortened
+- treats a hyphenated compound as one word
 - optionally drafts a bylaw amendment
 
 A 14a-8 proposal is often precatory. Binding bylaw amendments depend on state law and the charter. Confirm current SEC staff guidance before any submission.

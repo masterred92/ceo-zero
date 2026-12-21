@@ -5,15 +5,18 @@ export interface PathHop {
   to: string;
   edgeId: string;
   kind: EdgeKind;
+  reversed: boolean;
   explanation: string;
 }
 
 export interface PathResult {
   found: boolean;
+  directed: boolean;
   startId: string;
   endId: string;
   nodeIds: string[];
   hops: PathHop[];
+  note: string;
 }
 
 const KIND_EXPLAIN: Record<EdgeKind, string> = {
@@ -29,70 +32,129 @@ const KIND_EXPLAIN: Record<EdgeKind, string> = {
   reports: "This is a reporting or span-of-control relationship.",
 };
 
-export function explainEdge(edge: GraphEdge, graph: GraphDataset): string {
-  const source = graph.nodes.find((node) => node.id === edge.source);
-  const target = graph.nodes.find((node) => node.id === edge.target);
-  const from = source?.label ?? edge.source;
-  const to = target?.label ?? edge.target;
-  return `${from} → ${to}: ${KIND_EXPLAIN[edge.kind]}`;
+function labelOf(graph: GraphDataset, id: string): string {
+  return graph.nodes.find((node) => node.id === id)?.label ?? id;
 }
 
-export function shortestPath(graph: GraphDataset, startId: string, endId: string): PathResult {
-  if (startId === endId) {
-    return { found: true, startId, endId, nodeIds: [startId], hops: [] };
-  }
+export function explainEdge(edge: GraphEdge, graph: GraphDataset): string {
+  return `${labelOf(graph, edge.source)} → ${labelOf(graph, edge.target)}: ${KIND_EXPLAIN[edge.kind]}`;
+}
 
-  const adjacency = new Map<string, GraphEdge[]>();
+function explainHop(edge: GraphEdge, graph: GraphDataset, from: string, to: string, reversed: boolean): string {
+  const walked = `${labelOf(graph, from)} → ${labelOf(graph, to)}`;
+  const direction = reversed ? " Walked against the drawn arrow." : "";
+  return `${walked}: ${KIND_EXPLAIN[edge.kind]}${direction}`;
+}
+
+interface Step {
+  edge: GraphEdge;
+  next: string;
+}
+
+function adjacency(graph: GraphDataset, directed: boolean): Map<string, Step[]> {
+  const map = new Map<string, Step[]>();
+  const add = (from: string, to: string, edge: GraphEdge) => {
+    if (from === to) return;
+    const list = map.get(from) ?? [];
+    list.push({ edge, next: to });
+    map.set(from, list);
+  };
   for (const edge of graph.edges) {
-    const forward = adjacency.get(edge.source) ?? [];
-    forward.push(edge);
-    adjacency.set(edge.source, forward);
-    const reverse = adjacency.get(edge.target) ?? [];
-    reverse.push(edge);
-    adjacency.set(edge.target, reverse);
+    add(edge.source, edge.target, edge);
+    if (!directed) add(edge.target, edge.source, edge);
   }
+  return map;
+}
 
+function bfs(graph: GraphDataset, startId: string, endId: string, directed: boolean): PathHop[] | null {
+  const map = adjacency(graph, directed);
   const prev = new Map<string, { node: string; edge: GraphEdge }>();
   const queue = [startId];
   const seen = new Set<string>([startId]);
-
+  let hit = false;
   while (queue.length > 0) {
     const current = queue.shift();
     if (!current) break;
-    for (const edge of adjacency.get(current) ?? []) {
-      const next = edge.source === current ? edge.target : edge.source;
-      if (seen.has(next)) continue;
-      seen.add(next);
-      prev.set(next, { node: current, edge });
-      if (next === endId) {
+    for (const step of map.get(current) ?? []) {
+      if (seen.has(step.next)) continue;
+      seen.add(step.next);
+      prev.set(step.next, { node: current, edge: step.edge });
+      if (step.next === endId) {
+        hit = true;
         queue.length = 0;
         break;
       }
-      queue.push(next);
+      queue.push(step.next);
     }
   }
-
-  if (!prev.has(endId)) {
-    return { found: false, startId, endId, nodeIds: [], hops: [] };
-  }
-
+  if (!hit) return null;
   const hops: PathHop[] = [];
-  const nodeIds = [endId];
   let cursor = endId;
   while (cursor !== startId) {
     const step = prev.get(cursor);
-    if (!step) break;
+    if (!step) return null;
+    const reversed = !(step.edge.source === step.node && step.edge.target === cursor);
     hops.push({
       from: step.node,
       to: cursor,
       edgeId: step.edge.id,
       kind: step.edge.kind,
-      explanation: explainEdge(step.edge, graph),
+      reversed,
+      explanation: explainHop(step.edge, graph, step.node, cursor, reversed),
     });
-    nodeIds.push(step.node);
     cursor = step.node;
   }
   hops.reverse();
-  nodeIds.reverse();
-  return { found: true, startId, endId, nodeIds, hops };
+  return hops;
+}
+
+export function shortestPath(graph: GraphDataset, startId: string, endId: string): PathResult {
+  if (startId === endId) {
+    const known = graph.nodes.some((node) => node.id === startId);
+    return {
+      found: known,
+      directed: true,
+      startId,
+      endId,
+      nodeIds: known ? [startId] : [],
+      hops: [],
+      note: known ? "Start and destination are the same node." : "That node is not on the graph.",
+    };
+  }
+
+  const forward = bfs(graph, startId, endId, true);
+  if (forward) {
+    return {
+      found: true,
+      directed: true,
+      startId,
+      endId,
+      nodeIds: [startId, ...forward.map((hop) => hop.to)],
+      hops: forward,
+      note: "Forward chain along drawn arrows.",
+    };
+  }
+
+  const undirected = bfs(graph, startId, endId, false);
+  if (undirected) {
+    return {
+      found: true,
+      directed: false,
+      startId,
+      endId,
+      nodeIds: [startId, ...undirected.map((hop) => hop.to)],
+      hops: undirected,
+      note: "No forward chain. This path uses at least one edge against its drawn direction.",
+    };
+  }
+
+  return {
+    found: false,
+    directed: false,
+    startId,
+    endId,
+    nodeIds: [],
+    hops: [],
+    note: "No connecting path. The nodes are in different components, or one id is not on the graph.",
+  };
 }

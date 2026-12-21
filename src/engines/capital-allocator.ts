@@ -1,4 +1,4 @@
-import { clamp, npv, paybackYears, round } from "./math";
+import { assertFinite, assertMoney, clamp, npv, paybackYears, round } from "./math";
 
 export type CapitalUseCategory =
   | "rd"
@@ -72,6 +72,17 @@ const BASE_RATE_HAIRCUT: Record<CapitalUseCategory, number> = {
   maintenance: 0.05,
 };
 
+export const CAPITAL_USE_CATEGORIES = [
+  "rd",
+  "capacity",
+  "debt_paydown",
+  "consumer_price_cut",
+  "dividend",
+  "buyback",
+  "ma",
+  "maintenance",
+] as const satisfies readonly CapitalUseCategory[];
+
 const CATEGORY_LABEL: Record<CapitalUseCategory, string> = {
   rd: "R&D",
   capacity: "capacity expansion",
@@ -93,14 +104,27 @@ function estimateRoic(use: CapitalUse): number {
   return averageCash / investedCapital(use);
 }
 
+function assertUse(use: CapitalUse): void {
+  if (!use.id.trim() || !use.name.trim()) throw new Error("Each capital use needs an id and a name.");
+  if (!CAPITAL_USE_CATEGORIES.includes(use.category)) {
+    throw new Error(`Unknown capital use category "${String(use.category)}".`);
+  }
+  assertMoney(use.investmentUsd, `${use.name} investment`);
+  assertFinite(use.riskScore, `${use.name} risk score`);
+  if (!use.annualCashFlows.every((flow) => Number.isFinite(flow))) {
+    throw new Error(`${use.name} cash flows must be finite.`);
+  }
+  if (use.organicAlternativeNpvUsd !== undefined) {
+    assertFinite(use.organicAlternativeNpvUsd, `${use.name} organic alternative NPV`);
+  }
+}
+
 export function scoreCapitalUse(use: CapitalUse, wacc: number): Omit<ScoredCapitalUse, "allocatedUsd" | "decision"> {
+  assertFinite(wacc, "WACC");
+  if (wacc <= -1) throw new Error("WACC must be greater than -100%.");
+  assertUse(use);
   const riskScore = clamp(use.riskScore, 0, 1);
-  const projectNpv =
-    use.category === "dividend"
-      ? 0
-      : use.category === "debt_paydown"
-        ? npv(wacc, use.annualCashFlows, 0)
-        : npv(wacc, use.annualCashFlows, use.investmentUsd);
+  const projectNpv = use.category === "dividend" ? 0 : npv(wacc, use.annualCashFlows, use.investmentUsd);
   const roic = use.category === "dividend" ? wacc : estimateRoic(use);
   const waccSpread = roic - wacc;
   const payback = paybackYears(use.investmentUsd, use.annualCashFlows);
@@ -136,7 +160,7 @@ export function scoreCapitalUse(use: CapitalUse, wacc: number): Omit<ScoredCapit
     use.category === "dividend"
       ? "Dividend NPV is modeled as a residual owner transfer after productive uses, not as an operating project."
       : use.category === "debt_paydown"
-        ? `Debt-paydown NPV counts interest saved at WACC ${(wacc * 100).toFixed(1)}% and treats principal as a balance-sheet swap: ${round(projectNpv, 0)} USD.`
+        ? `Debt-paydown NPV subtracts the cash used to retire principal. Interest saved is not treated as free cash. NPV at WACC ${(wacc * 100).toFixed(1)}% is ${round(projectNpv, 0)} USD.`
         : `NPV at WACC ${(wacc * 100).toFixed(1)}% is ${round(projectNpv, 0)} USD.`,
     `ROIC ${(roic * 100).toFixed(1)}% versus WACC spread ${(waccSpread * 100).toFixed(1)} pts.`,
     payback === null
@@ -177,12 +201,12 @@ export function scoreCapitalUse(use: CapitalUse, wacc: number): Omit<ScoredCapit
 }
 
 export function allocateCapital(input: AllocatorInput): AllocationPlan {
+  assertFinite(input.wacc, "WACC");
   if (input.wacc <= -1) {
     throw new Error("WACC must be greater than -100%.");
   }
-  if (input.availableCapitalUsd < 0) {
-    throw new Error("Available capital cannot be negative.");
-  }
+  assertMoney(input.availableCapitalUsd, "Available capital");
+  if (input.minCashReserveUsd !== undefined) assertMoney(input.minCashReserveUsd, "Cash reserve");
   if (input.uses.length === 0) {
     throw new Error("At least one capital use is required.");
   }
@@ -192,51 +216,62 @@ export function allocateCapital(input: AllocatorInput): AllocationPlan {
   const scored = input.uses
     .map((use) => scoreCapitalUse(use, input.wacc))
     .sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
+  const priority = [
+    ...scored.filter((item) => item.category === "maintenance" && item.investmentUsd > 0),
+    ...scored.filter((item) => !(item.category === "maintenance" && item.investmentUsd > 0)),
+  ];
 
   let remaining = deployable;
-  const ranked: ScoredCapitalUse[] = scored.map((item) => {
+  const decisions = new Map<string, Pick<ScoredCapitalUse, "allocatedUsd" | "decision" | "justification">>();
+  for (const item of priority) {
     const mustFund = item.category === "maintenance" && item.investmentUsd > 0;
     const reject =
       !mustFund &&
       (item.adjustedNpvUsd < 0 || (item.category === "ma" && item.score < 0));
 
     if (reject) {
-      return {
-        ...item,
+      decisions.set(item.id, {
         allocatedUsd: 0,
         decision: "reject",
         justification: [
           ...item.justification,
           "Rejected: risk-adjusted NPV is negative or the acquisition fails the empire-building screen.",
         ],
-      };
+      });
+      continue;
     }
 
     if (remaining <= 0) {
-      return {
-        ...item,
+      decisions.set(item.id, {
         allocatedUsd: 0,
         decision: "defer",
         justification: [...item.justification, "Deferred: deployable capital is exhausted."],
-      };
+      });
+      continue;
     }
 
     const allocatedUsd = Math.min(item.investmentUsd, remaining);
     remaining -= allocatedUsd;
-    const decision: AllocationDecision =
-      allocatedUsd >= item.investmentUsd - 0.01 ? "fund" : "partial";
-
-    return {
-      ...item,
+    const decision: AllocationDecision = allocatedUsd >= item.investmentUsd - 0.01 ? "fund" : "partial";
+    decisions.set(item.id, {
       allocatedUsd: round(allocatedUsd, 2),
       decision,
       justification: [
         ...item.justification,
+        item.category === "maintenance"
+          ? "Maintenance and safety uses are reserved before discretionary ranking."
+          : "",
         decision === "fund"
           ? `Funded in full at ${round(allocatedUsd, 0)} USD.`
           : `Partially funded at ${round(allocatedUsd, 0)} USD of ${round(item.investmentUsd, 0)} USD requested.`,
-      ],
-    };
+      ].filter((line) => line.length > 0),
+    });
+  }
+
+  const ranked: ScoredCapitalUse[] = scored.map((item) => {
+    const decision = decisions.get(item.id);
+    if (!decision) throw new Error(`Missing allocation for ${item.id}.`);
+    return { ...item, ...decision };
   });
 
   const allocatedUsd = round(

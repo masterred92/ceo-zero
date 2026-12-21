@@ -23,8 +23,18 @@ export interface PayCapResult {
 }
 
 export function evaluatePayCap(input: PayCapInput): PayCapResult {
-  if (input.medianWorkerCompUsd <= 0) throw new Error("Median worker compensation must be positive.");
-  if (input.capMultiple <= 0) throw new Error("Cap multiple must be positive.");
+  if (!Number.isFinite(input.medianWorkerCompUsd) || input.medianWorkerCompUsd <= 0) {
+    throw new Error("Median worker compensation must be a finite positive amount.");
+  }
+  if (!Number.isFinite(input.capMultiple) || input.capMultiple <= 0) {
+    throw new Error("Cap multiple must be a finite positive number.");
+  }
+  if (!Number.isFinite(input.ceoTotalCompUsd) || input.ceoTotalCompUsd < 0) {
+    throw new Error("CEO total compensation must be a finite non-negative amount.");
+  }
+  if (!Number.isFinite(input.incentiveCompReceivedUsd) || input.incentiveCompReceivedUsd < 0) {
+    throw new Error("Incentive compensation must be a finite non-negative amount.");
+  }
 
   const payRatio = input.ceoTotalCompUsd / input.medianWorkerCompUsd;
   const capUsd = input.medianWorkerCompUsd * input.capMultiple;

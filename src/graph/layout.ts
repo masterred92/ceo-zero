@@ -21,12 +21,49 @@ const LAYER_RADIUS_RATIO: Record<NodeLayer, number> = {
   outcome: 0.9,
 };
 
+export function relaxOverlaps(layout: LayoutNode[], minDist = 34, iterations = 10): LayoutNode[] {
+  const next = layout.map((node) => ({ ...node }));
+  for (let pass = 0; pass < iterations; pass += 1) {
+    for (let i = 0; i < next.length; i += 1) {
+      for (let j = i + 1; j < next.length; j += 1) {
+        const a = next[i];
+        const b = next[j];
+        if (!a || !b) continue;
+        let dx = b.x - a.x;
+        let dy = b.y - a.y;
+        let dist = Math.hypot(dx, dy);
+        if (dist >= minDist) continue;
+        if (dist < 0.01) {
+          dx = 1;
+          dy = 0;
+          dist = 1;
+        }
+        const push = (minDist - Math.min(dist, minDist)) / 2;
+        dx /= dist;
+        dy /= dist;
+        a.x -= dx * push;
+        a.y -= dy * push;
+        b.x += dx * push;
+        b.y += dy * push;
+      }
+    }
+  }
+  return next;
+}
+
 export function seedLayout(nodes: GraphNode[], width: number, height: number, mode: LayoutMode): LayoutNode[] {
   const cx = width / 2;
   const cy = height / 2;
-  if (mode === "radial") return radialLayout(nodes, cx, cy, width, height);
-  if (mode === "layered") return layeredLayout(nodes, width, height);
-  return radialLayout(nodes, cx, cy, width, height);
+  const seeded = mode === "layered" ? layeredLayout(nodes, width, height) : radialLayout(nodes, cx, cy, width, height);
+  const relaxed = relaxOverlaps(seeded, mode === "layered" ? 32 : 30, mode === "layered" ? 8 : 6);
+  if (mode !== "layered") {
+    const ceo = relaxed.find((node) => node.id === "ceo");
+    if (ceo) {
+      ceo.x = cx;
+      ceo.y = cy;
+    }
+  }
+  return relaxed;
 }
 
 function ellipse(width: number, height: number): { rx: number; ry: number } {
@@ -90,11 +127,12 @@ function layeredLayout(nodes: GraphNode[], width: number, height: number): Layou
     const list = grouped[layer];
     const columns = list.length > 12 ? 2 : 1;
     const rows = Math.ceil(list.length / columns);
+    const contentHeight = Math.max(height - 84, rows * 36);
     list.forEach((node, index) => {
       const col = Math.floor(index / rows);
       const row = index % rows;
       const x = cursor + 18 + col * 112 * scale;
-      const y = 42 + ((row + 1) * (height - 84)) / (rows + 1);
+      const y = 42 + ((row + 1) * contentHeight) / (rows + 1);
       placed.push({ id: node.id, x, y, vx: 0, vy: 0 });
     });
     cursor += bandWidth[layer] * scale;
@@ -216,7 +254,7 @@ export function fitCamera(
     maxX = Math.max(maxX, node.x);
     maxY = Math.max(maxY, node.y);
   }
-  const pad = 78;
+  const pad = 110;
   const boxW = Math.max(1, maxX - minX + pad * 2);
   const boxH = Math.max(1, maxY - minY + pad * 2);
   const k = Math.min(1.4, Math.max(0.45, Math.min(width / boxW, height / boxH)));

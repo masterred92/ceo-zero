@@ -35,10 +35,12 @@ interface SpiderwebProps {
   relayoutNonce: number;
   cameraResetNonce: number;
   focusNodeId: string | null;
+  replaceOnClick: boolean;
   onSelect: (id: string | null) => void;
   onHover: (id: string | null) => void;
   onToggleReplace: (id: string) => void;
   onPin: (id: string) => void;
+  onUnpin: (id: string) => void;
   onPathPick: (id: string) => void;
   exportNonce: number;
   onExportedSvg: (svg: string) => void;
@@ -70,10 +72,12 @@ export function Spiderweb({
   relayoutNonce,
   cameraResetNonce,
   focusNodeId,
+  replaceOnClick,
   onSelect,
   onHover,
   onToggleReplace,
   onPin,
+  onUnpin,
   onPathPick,
   exportNonce,
   onExportedSvg,
@@ -92,12 +96,22 @@ export function Spiderweb({
   const coolRef = useRef(1);
   const framesRef = useRef(0);
   const pinnedRef = useRef(new Set(pinnedIds));
+  const dragIdRef = useRef<string | null>(null);
+  const userCameraRef = useRef(false);
+  const suppressToggleRef = useRef(false);
+  const lastToggleRef = useRef(0);
+  const nodesRef = useRef<GraphNode[]>([]);
+  const onSelectRef = useRef(onSelect);
+  const onWheelRef = useRef<(event: WheelEvent) => void>(() => {});
   pinnedRef.current = new Set(pinnedIds);
+  onSelectRef.current = onSelect;
+  const pulses = pathEdgeIds.length > 0 || shockEdgeIds.length > 0;
 
   const visibleNodes = useMemo(
     () => graph.nodes.filter((node) => nodeVisible(node, tier) && layerFilter[node.layer]),
     [graph.nodes, tier, layerFilter],
   );
+  nodesRef.current = visibleNodes;
   const visibleIds = useMemo(() => new Set(visibleNodes.map((node) => node.id)), [visibleNodes]);
   const visibleEdges = useMemo(
     () => graph.edges.filter((edge) => visibleIds.has(edge.source) && visibleIds.has(edge.target)),
@@ -139,6 +153,7 @@ export function Spiderweb({
     modeRef.current = layoutMode;
     coolRef.current = 1;
     framesRef.current = 0;
+    userCameraRef.current = false;
     setCamera(fitCamera(seeded, size.width, size.height));
   }, [visibleNodes, size.width, size.height, layoutMode, relayoutNonce]);
 
@@ -150,6 +165,8 @@ export function Spiderweb({
       if (modeRef.current === "force" && layoutRef.current.length > 0 && coolRef.current > 0.04) {
         framesRef.current += 1;
         coolRef.current = Math.max(0.03, 1 - framesRef.current / 180);
+        const pins = new Set(pinnedRef.current);
+        if (dragIdRef.current) pins.add(dragIdRef.current);
         layoutRef.current = stepForce(
           layoutRef.current,
           visibleEdges,
@@ -157,23 +174,26 @@ export function Spiderweb({
           size.height,
           nodesById,
           coolRef.current,
-          pinnedRef.current,
+          pins,
         );
         setLayout(layoutRef.current);
         if (layoutEnergy(layoutRef.current) < 0.35 || framesRef.current > 200) {
           coolRef.current = 0;
-          setCamera(fitCamera(layoutRef.current, size.width, size.height));
+          if (!userCameraRef.current) setCamera(fitCamera(layoutRef.current, size.width, size.height));
         }
       }
-      setTick((value) => value + 1);
-      frame = requestAnimationFrame(loop);
+      if (modeRef.current === "force" && coolRef.current > 0.04) setTick((value) => value + 1);
+      else if (pulses) setTick((value) => value + 1);
+      if ((modeRef.current === "force" && coolRef.current > 0.04) || pulses) {
+        frame = requestAnimationFrame(loop);
+      }
     };
     frame = requestAnimationFrame(loop);
     return () => {
       alive = false;
       cancelAnimationFrame(frame);
     };
-  }, [visibleEdges, size.width, size.height, nodesById]);
+  }, [visibleEdges, size.width, size.height, nodesById, pulses]);
 
   const focusCamera = (id: string, zoom = 1.45) => {
     const point = layoutRef.current.find((item) => item.id === id);
@@ -186,18 +206,18 @@ export function Spiderweb({
   };
 
   useEffect(() => {
-    if (!search.trim()) return;
     const needle = search.trim().toLowerCase();
-    const match = visibleNodes.find(
+    if (!needle) return;
+    const match = nodesRef.current.find(
       (node) =>
         node.label.toLowerCase().includes(needle) ||
         node.shortLabel.toLowerCase().includes(needle) ||
         node.id.includes(needle),
     );
     if (!match) return;
-    onSelect(match.id);
+    onSelectRef.current(match.id);
     focusCamera(match.id, 1.35);
-  }, [search, visibleNodes, size.width, size.height, onSelect]);
+  }, [search]);
 
   useEffect(() => {
     if (cameraResetNonce === 0) return;
@@ -207,9 +227,9 @@ export function Spiderweb({
   useEffect(() => {
     const target = tourFocusId ?? focusNodeId;
     if (!target) return;
-    onSelect(target);
+    onSelectRef.current(target);
     focusCamera(target, 1.55);
-  }, [tourFocusId, focusNodeId, size.width, size.height]);
+  }, [tourFocusId, focusNodeId, layoutMode, size.width, size.height]);
 
   useEffect(() => {
     if (exportNonce === 0) return;
@@ -218,6 +238,15 @@ export function Spiderweb({
     onExportedSvg(svg.outerHTML);
   }, [exportNonce, onExportedSvg]);
 
+  useEffect(() => {
+    const svg = svgRef.current;
+    if (!svg) return;
+    const listener = (event: WheelEvent) => {
+      onWheelRef.current(event);
+    };
+    svg.addEventListener("wheel", listener, { passive: false });
+    return () => svg.removeEventListener("wheel", listener);
+  }, []);
   const pos = useMemo(() => new Map(layout.map((node) => [node.id, node])), [layout]);
   const fit = () => setCamera(fitCamera(layoutRef.current, size.width, size.height));
 
@@ -230,9 +259,11 @@ export function Spiderweb({
     };
   };
 
-  const onWheel = (event: React.WheelEvent<SVGSVGElement>) => {
+  const onWheel = (event: WheelEvent) => {
     event.preventDefault();
-    const rect = event.currentTarget.getBoundingClientRect();
+    userCameraRef.current = true;
+    const rect = (event.currentTarget as Element | null)?.getBoundingClientRect();
+    if (!rect) return;
     const mx = event.clientX - rect.left;
     const my = event.clientY - rect.top;
     const factor = event.deltaY < 0 ? 1.08 : 0.92;
@@ -243,6 +274,7 @@ export function Spiderweb({
       return { k, x: mx - wx * k, y: my - wy * k };
     });
   };
+  onWheelRef.current = onWheel;
 
   const visibleLabels = useMemo(() => {
     const boxes: LabelBox[] = [];
@@ -256,27 +288,21 @@ export function Spiderweb({
         (shockNodes.has(node.id) || pathNodes.has(node.id) ? 30 : 0) +
         (node.layer === "software" || node.layer === "outcome" ? 20 : 0) +
         camera.k * 8;
-      if (camera.k < 0.72 && !selected && node.layer !== "csuite") continue;
-      if (layoutMode === "radial" && node.layer === "duty" && !selected && camera.k < 1.35) continue;
+      if (camera.k < 0.5 && !selected && node.layer !== "csuite" && node.layer !== "outcome") continue;
+      if (layoutMode === "radial" && node.layer === "duty" && !selected && camera.k < 0.95) continue;
       boxes.push({
         id: node.id,
         x: point.x - 28,
         y: point.y + 8,
-        w: Math.max(36, node.shortLabel.length * 5.4),
-        h: 12,
+        w: Math.max(48, node.shortLabel.length * 6.8),
+        h: 16,
         priority,
       });
     }
     return pickVisibleLabels(boxes);
   }, [visibleNodes, pos, selectedId, hoverId, tourFocusId, shockNodes, pathNodes, camera.k, layoutMode]);
 
-  const activePathEdges = visibleEdges.filter((edge) => {
-    if (pathEdges.has(edge.id) || shockEdges.has(edge.id)) return true;
-    if (edge.kind === "replaces" && replaced[edge.source]) return true;
-    if (edge.kind === "produces" && (lit.has(edge.source) || replaced[edge.source])) return true;
-    if (selectedId && (edge.source === selectedId || edge.target === selectedId)) return true;
-    return false;
-  });
+  const pulseEdges = visibleEdges.filter((edge) => pathEdges.has(edge.id) || shockEdges.has(edge.id));
 
   return (
     <div className="stage" ref={wrapRef}>
@@ -284,9 +310,9 @@ export function Spiderweb({
         ref={svgRef}
         className="web"
         viewBox={`0 0 ${size.width} ${size.height}`}
-        onWheel={onWheel}
         onPointerDown={(event) => {
           if ((event.target as Element).closest("[data-node]")) return;
+          event.currentTarget.setPointerCapture(event.pointerId);
           panRef.current = { x: event.clientX, y: event.clientY, camX: camera.x, camY: camera.y };
         }}
         onPointerMove={(event) => {
@@ -295,7 +321,7 @@ export function Spiderweb({
             const world = screenToWorld(event.clientX, event.clientY);
             const dx = event.clientX - nodeDrag.startX;
             const dy = event.clientY - nodeDrag.startY;
-            if (Math.hypot(dx, dy) > 4) nodeDrag.moved = true;
+            if (Math.hypot(dx, dy) > 8) nodeDrag.moved = true;
             layoutRef.current = layoutRef.current.map((item) =>
               item.id === nodeDrag.id ? { ...item, x: world.x, y: world.y, vx: 0, vy: 0 } : item,
             );
@@ -304,6 +330,7 @@ export function Spiderweb({
           }
           const pan = panRef.current;
           if (!pan) return;
+          userCameraRef.current = true;
           setCamera((cam) => ({
             ...cam,
             x: pan.camX + (event.clientX - pan.x),
@@ -312,18 +339,33 @@ export function Spiderweb({
         }}
         onPointerUp={(event) => {
           const nodeDrag = nodeDragRef.current;
+          dragIdRef.current = null;
           if (nodeDrag) {
-            if (nodeDrag.moved) onPin(nodeDrag.id);
+            if (nodeDrag.moved) {
+              suppressToggleRef.current = true;
+              onPin(nodeDrag.id);
+            } else if (event.altKey) onUnpin(nodeDrag.id);
             else if (event.shiftKey) onPathPick(nodeDrag.id);
-            else onSelect(nodeDrag.id);
+            else if (replaceOnClick) {
+              const now = Date.now();
+              if (now - lastToggleRef.current > 280) {
+                lastToggleRef.current = now;
+                onSelect(nodeDrag.id);
+                const meta = nodesById.get(nodeDrag.id);
+                if (meta && (meta.layer === "duty" || meta.layer === "csuite" || meta.layer === "failure")) onToggleReplace(nodeDrag.id);
+              }
+            } else onSelect(nodeDrag.id);
             nodeDragRef.current = null;
             return;
           }
           panRef.current = null;
         }}
-        onPointerLeave={() => {
-          panRef.current = null;
+        onPointerCancel={() => {
+          dragIdRef.current = null;
           nodeDragRef.current = null;
+          panRef.current = null;
+        }}
+        onPointerLeave={() => {
           setEdgeTip(null);
         }}
       >
@@ -366,29 +408,42 @@ export function Spiderweb({
                       : "#314254";
             const captureBoost = edge.capture ? 0.45 + captureIntensity * 0.55 : 0.7;
             return (
-              <line
-                key={edge.id}
-                x1={a.x}
-                y1={a.y}
-                x2={b.x}
-                y2={b.y}
-                stroke={stroke}
-                strokeWidth={onPath || onShock || traced ? 2.6 : edge.capture ? 1.1 + captureIntensity : 1.1}
-                strokeDasharray={severed ? "4 6" : undefined}
-                opacity={dim ? 0.08 : severed ? 0.35 : captureBoost}
-                onPointerEnter={(event) => {
-                  const rect = wrapRef.current?.getBoundingClientRect();
-                  setEdgeTip({
-                    x: event.clientX - (rect?.left ?? 0) + 12,
-                    y: event.clientY - (rect?.top ?? 0) + 12,
-                    text: explainEdge(edge, graph),
-                  });
-                }}
-                onPointerLeave={() => setEdgeTip(null)}
-              />
+              <g key={edge.id}>
+                <line
+                  x1={a.x}
+                  y1={a.y}
+                  x2={b.x}
+                  y2={b.y}
+                  stroke="transparent"
+                  strokeWidth={14}
+                  onPointerEnter={(event) => {
+                    const rect = wrapRef.current?.getBoundingClientRect();
+                    const left = event.clientX - (rect?.left ?? 0) + 12;
+                    const top = event.clientY - (rect?.top ?? 0) + 12;
+                    setEdgeTip({
+                      x: Math.max(8, Math.min((rect?.width ?? 320) - 292, left)),
+                      y: Math.max(8, Math.min((rect?.height ?? 180) - 72, top)),
+                      text: explainEdge(edge, graph),
+                    });
+                  }}
+                  onPointerLeave={() => setEdgeTip(null)}
+                  style={{ pointerEvents: "stroke" }}
+                />
+                <line
+                  x1={a.x}
+                  y1={a.y}
+                  x2={b.x}
+                  y2={b.y}
+                  stroke={stroke}
+                  strokeWidth={onPath || onShock || traced ? 2.6 : edge.capture ? 1.1 + captureIntensity : 1.1}
+                  strokeDasharray={severed ? "4 6" : undefined}
+                  opacity={dim ? 0.08 : severed ? 0.35 : captureBoost}
+                  style={{ pointerEvents: "none" }}
+                />
+              </g>
             );
           })}
-          {activePathEdges.map((edge, index) => {
+          {pulseEdges.map((edge, index) => {
             const a = pos.get(edge.source);
             const b = pos.get(edge.target);
             if (!a || !b) return null;
@@ -435,6 +490,8 @@ export function Spiderweb({
                 }}
                 onPointerDown={(event) => {
                   event.stopPropagation();
+                  svgRef.current?.setPointerCapture(event.pointerId);
+                  dragIdRef.current = node.id;
                   nodeDragRef.current = {
                     id: node.id,
                     moved: false,
@@ -444,6 +501,11 @@ export function Spiderweb({
                 }}
                 onDoubleClick={(event) => {
                   event.stopPropagation();
+                  if (suppressToggleRef.current) {
+                    suppressToggleRef.current = false;
+                    return;
+                  }
+                  if (replaceOnClick) return;
                   if (node.layer === "duty" || node.layer === "csuite" || node.layer === "failure") {
                     onToggleReplace(node.id);
                   }
@@ -471,7 +533,7 @@ export function Spiderweb({
                     }
                     textAnchor={labelBeside ? "start" : radialLabel ? (Math.cos(radialAngle) >= 0 ? "start" : "end") : "middle"}
                     fill="#d5deea"
-                    fontSize={layoutMode === "force" ? 8 : 9}
+                    fontSize={layoutMode === "layered" ? 11 : 10}
                     style={{ pointerEvents: "none" }}
                   >
                     {node.shortLabel}

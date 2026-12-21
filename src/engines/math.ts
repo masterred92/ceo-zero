@@ -50,16 +50,34 @@ export function wordCount(text: string): number {
   return text
     .trim()
     .split(/\s+/)
+    .map((token) => token.replace(/^[^A-Za-z0-9$]+|[^A-Za-z0-9%]+$/g, ""))
     .filter((token) => token.length > 0).length;
 }
 
+export function assertFinite(value: number, label: string): number {
+  if (!Number.isFinite(value)) throw new Error(`${label} must be a finite number.`);
+  return value;
+}
+
+export function assertMoney(value: number, label: string, allowZero = true): number {
+  assertFinite(value, label);
+  if (value < 0 || (!allowZero && value === 0)) {
+    throw new Error(`${label} must be a finite ${allowZero ? "non-negative" : "positive"} amount.`);
+  }
+  return value;
+}
+
 export function formatUsd(value: number): string {
+  if (!Number.isFinite(value)) return "n/a";
   const sign = value < 0 ? "-" : "";
   const abs = Math.abs(value);
   if (abs >= 1_000_000_000) return `${sign}$${round(abs / 1_000_000_000, 2)}B`;
   if (abs >= 1_000_000) return `${sign}$${round(abs / 1_000_000, 2)}M`;
-  if (abs >= 1_000) return `${sign}$${round(abs / 1_000, 1)}K`;
-  return `${sign}$${round(abs, 0)}`;
+  if (abs >= 10_000) return `${sign}$${round(abs / 1_000, 1)}K`;
+  if (abs >= 100) return `${sign}$${round(abs, 0)}`;
+  if (abs >= 1) return `${sign}$${round(abs, 2)}`;
+  if (abs === 0) return "$0";
+  return `${sign}$${round(abs, 4)}`;
 }
 
 export function formatPct(value: number, digits = 1): string {

@@ -235,7 +235,7 @@ export function buildShockReplay(id: ShockId, hud: HudTuning = DEFAULT_HUD): Sho
         legacy: metrics(16, 0, 0, scale(hud, 2_800_000), 40, "Approvals freeze until an interim CEO is named."),
         automated: metrics(1, 0, 0, 0, 8, "RACI keeps routine spend and KPI exceptions moving."),
         highlightNodes: ["ceo", "chief-of-staff", "sw-raci", "budget-approval"],
-        highlightEdges: ["ceo->budget-approval:owns", "budget-approval->sw-kpi-router:replaces"],
+        highlightEdges: ["coo->budget-approval:owns", "budget-approval->sw-kpi-router:replaces"],
       },
       {
         id: "succession",
