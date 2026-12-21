@@ -29,7 +29,8 @@ export function evaluate(proposal, company, policy, now) {
   if(remaining<policy.minCash) blocks.push('Cash reserve floor would be breached.');
   if(evidence.length===0 || evidence.length!==proposal.evidence.length) blocks.push('Evidence missing, stale, future-dated or invalid.');
   if(proposal.impacts.workforce < -30) escalations.push('Material workforce impact requires human review.');
-  if(!['operational','remuneration','employment','capital'].includes(proposal.kind)) escalations.push('Unclassified action requires human review.');
+  if(proposal.kind==='worker-rights-interference') blocks.push('Worker rights interference is prohibited.');
+  if(!['operational','remuneration','employment','capital','worker-rights-interference'].includes(proposal.kind)) escalations.push('Unclassified action requires human review.');
   if(['remuneration','employment'].includes(proposal.kind)) escalations.push('Employment or remuneration action requires independent human review.');
   if(proposal.sensitive) escalations.push('Sensitive decision requires human review.');
   if(!proposal.reversible) escalations.push('Irreversible action requires human review.');

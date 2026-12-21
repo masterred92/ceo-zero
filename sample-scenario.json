@@ -225,5 +225,123 @@
         "annualBenefitsFTE": 20000
       }
     ]
+  },
+  "community": {
+    "market": {
+      "currency": "USD",
+      "geography": "Illustrative local labour market",
+      "householdReference": "One adult, no children; uniform role-neutral benchmark",
+      "livingWageAnnual": 48000,
+      "legalFloorAnnual": 30000,
+      "priceIndex": 95,
+      "needsEvidence": {
+        "source": "Synthetic demonstration series; not actual market data",
+        "asOf": "2026-12-01"
+      },
+      "legalEvidence": {
+        "source": "Synthetic demonstration series; not actual market data",
+        "asOf": "2026-12-01"
+      },
+      "priceEvidence": {
+        "source": "Synthetic demonstration series; not actual market data",
+        "asOf": "2026-12-01"
+      },
+      "roles": [
+        {
+          "roleId": "support",
+          "occupation": "Illustrative customer support",
+          "localMedianAnnual": 47000,
+          "nationalMedianAnnual": 62000,
+          "evidence": {
+            "source": "Synthetic demonstration series; not actual market data",
+            "asOf": "2026-12-01"
+          }
+        },
+        {
+          "roleId": "operations",
+          "occupation": "Illustrative operations",
+          "localMedianAnnual": 65000,
+          "nationalMedianAnnual": 70000,
+          "evidence": {
+            "source": "Synthetic demonstration series; not actual market data",
+            "asOf": "2026-12-01"
+          }
+        },
+        {
+          "roleId": "executive",
+          "occupation": "Illustrative executive leadership",
+          "localMedianAnnual": 290000,
+          "nationalMedianAnnual": 300000,
+          "evidence": {
+            "source": "Synthetic demonstration series; not actual market data",
+            "asOf": "2026-12-01"
+          }
+        }
+      ]
+    },
+    "sector": {
+      "scope": "Illustrative customer support sector, same geography",
+      "deflator": "Synthetic consistent consumer-price basis",
+      "periods": [
+        {
+          "year": 2021,
+          "realHourlyCompensationIndex": 100,
+          "realOutputPerHourIndex": 100,
+          "labourSharePct": 64,
+          "evidence": {
+            "source": "Synthetic demonstration series; not actual market data",
+            "asOf": "2026-12-01"
+          }
+        },
+        {
+          "year": 2026,
+          "realHourlyCompensationIndex": 103,
+          "realOutputPerHourIndex": 125,
+          "labourSharePct": 56,
+          "evidence": {
+            "source": "Synthetic demonstration series; not actual market data",
+            "asOf": "2026-12-01"
+          }
+        }
+      ],
+      "employerEmploymentSharesPct": [
+        45,
+        35,
+        20
+      ],
+      "concentrationEvidence": {
+        "source": "Synthetic demonstration series; not actual market data",
+        "asOf": "2026-12-01"
+      }
+    },
+    "outcomes": {
+      "scope": "Illustrative company and local supply chain",
+      "source": "Synthetic paired observations",
+      "baseline": {
+        "realMedianWageIndex": 100,
+        "livingWageCoveragePct": 83,
+        "localSupplierSpendPct": 30,
+        "predictableSchedulePct": 65,
+        "voluntaryTurnoverPct": 18,
+        "injuriesPer100FTE": 2,
+        "grievancesResolvedOnTimePct": 65
+      },
+      "current": {
+        "realMedianWageIndex": 105,
+        "livingWageCoveragePct": 89,
+        "localSupplierSpendPct": 40,
+        "predictableSchedulePct": 78,
+        "voluntaryTurnoverPct": 15,
+        "injuriesPer100FTE": 1.5,
+        "grievancesResolvedOnTimePct": 82
+      },
+      "workerRights": {
+        "independentWorkerRepresentation": true,
+        "collectiveBargainingProtected": true,
+        "nonRetaliation": true,
+        "confidentialGrievanceChannel": true,
+        "independentAppeal": false
+      }
+    }
   }
 }

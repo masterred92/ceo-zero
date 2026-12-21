@@ -1,0 +1,20 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {auditLocalMarket,screenWageSuppression,assessCommunity,sampleCommunity,communityPolicy} from '../community.js';
+import {sampleRemuneration} from '../remuneration.js';
+const s=()=>structuredClone(sampleCommunity),now='2026-12-21';
+test('living needs take precedence over depressed local market',()=>{const r=auditLocalMarket(sampleRemuneration,s().market,now);assert.equal(r.referenceFloorAnnual,52800);assert.equal(r.results.find(x=>x.roleId==='support').referenceAnnual,52800);assert.equal(r.results.find(x=>x.roleId==='support').belowReferenceCount,1)});
+test('higher market benchmark takes precedence rather than lowering pay',()=>{const r=auditLocalMarket(sampleRemuneration,s().market,now);assert.equal(r.results.find(x=>x.roleId==='operations').referenceAnnual,68250)});
+test('stale source suppresses numeric reference',()=>{const v=s();v.market.needsEvidence={source:'old',asOf:'2020-01-01'};const r=auditLocalMarket(sampleRemuneration,v.market,now);assert.equal(r.referenceFloorAnnual,null);assert.ok(r.results.every(x=>x.status==='missing-or-stale-evidence'))});
+test('invalid and future data cannot be used as fresh',()=>{const v=s();v.market.priceEvidence={source:'test',asOf:'2027-01-01'};assert.equal(auditLocalMarket(sampleRemuneration,v.market,now).referenceFloorAnnual,null)});
+test('sparse cohorts are suppressed',()=>{const r=structuredClone(sampleRemuneration);r.records=r.records.filter(e=>e.id!=='A');assert.equal(auditLocalMarket(r,s().market,now).results.find(x=>x.roleId==='support').status,'suppressed')});
+test('productivity divergence, falling labour share and concentration are signals not proof',()=>{const r=screenWageSuppression(s().sector,now);assert.equal(r.gapPctPoints,22);assert.equal(r.employerHHI,3650);assert.equal(r.signals.length,3);assert.match(r.conclusion,/not established/)});
+test('incomplete employer market rejected',()=>{const d=s();d.sector.employerEmploymentSharesPct=[45,35];assert.throws(()=>screenWageSuppression(d.sector,now))});
+test('absent concentration evidence not treated as zero',()=>{const d=s();delete d.sector.employerEmploymentSharesPct;assert.equal(screenWageSuppression(d.sector,now).employerHHI,null)});
+test('worker rights cannot be traded away for positive outcomes',()=>{const r=assessCommunity(s().outcomes);assert.equal(r.reviewRequired,true);assert.deepEqual(r.missingSafeguards,['independentAppeal'])});
+test('community outcomes distinguish improved and worsened metrics',()=>{const d=s();d.outcomes.current.injuriesPer100FTE=3;assert.equal(assessCommunity(d.outcomes).results.find(x=>x.metric==='injuriesPer100FTE').status,'worsened')});
+test('union status or preferences are not input to any metric',()=>{const d=s();let r=assessCommunity(d.outcomes);d.outcomes.unionMembershipPct=50;assert.deepEqual(assessCommunity(d.outcomes),r)});
+test('invalid benchmark settings rejected',()=>assert.throws(()=>auditLocalMarket(sampleRemuneration,s().market,now,{...communityPolicy,needsBufferPct:-1})));
+
+import {evaluate,demo,basePolicy} from '../engine.js';
+test('declared worker rights interference blocked regardless of benefit',()=>assert.equal(evaluate({...demo.proposals[0],kind:'worker-rights-interference'},demo.company,basePolicy,demo.now).status,'blocked'));

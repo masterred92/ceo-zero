@@ -1,10 +1,11 @@
 import {basePolicy,demo,dimensions,assessPortfolio,recordDecision} from './engine.js';
 import {auditRemuneration,remunerationPolicy,sampleRemuneration} from './remuneration.js';
+import {auditLocalMarket,screenWageSuppression,assessCommunity,sampleCommunity,communityPolicy} from './community.js';
 const $=id=>document.getElementById(id);
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
 const money=n=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0}).format(n);
-const demoScenario=()=>structuredClone({...demo,remuneration:sampleRemuneration});
-let scenario=demoScenario(),policy=structuredClone(basePolicy),payPolicy=structuredClone(remunerationPolicy),payAudit=null,log=[],results=[];
+const demoScenario=()=>structuredClone({...demo,remuneration:sampleRemuneration,community:sampleCommunity});
+let scenario=demoScenario(),policy=structuredClone(basePolicy),payPolicy=structuredClone(remunerationPolicy),payAudit=null,communityAudit=null,log=[],results=[];
 function fail(e){$('error').hidden=false;$('error').textContent=e.message;}
 function clearError(){$('error').hidden=true;}
 function refreshPay(){
@@ -19,8 +20,23 @@ function refreshPay(){
 }
 function payFields(){const f=$('pay-policy');f.elements.annualBaseFloor.value=payPolicy.annualBaseFloor;f.elements.spread.value=payPolicy.peerSpreadThreshold*100;f.elements.leadershipRatioThreshold.value=payPolicy.leadershipRatioThreshold;}
 $('pay-policy').onsubmit=e=>{e.preventDefault();try{clearError();const f=new FormData(e.target),next={...payPolicy,annualBaseFloor:+f.get('annualBaseFloor'),peerSpreadThreshold:+f.get('spread')/100,leadershipRatioThreshold:+f.get('leadershipRatioThreshold')};auditRemuneration(scenario.remuneration??sampleRemuneration,next);payPolicy=next;refreshPay();}catch(err){fail(err);}};
+function reviewCommunity(sc){
+  if(!sc.community)return null;
+  const date=sc.now.slice(0,10),data=sc.community;
+  return {market:sc.remuneration&&data.market?auditLocalMarket(sc.remuneration,data.market,date):null,sector:data.sector?screenWageSuppression(data.sector,date):null,outcomes:data.outcomes?assessCommunity(data.outcomes):null};
+}
+function refreshCommunity(){
+  communityAudit=reviewCommunity(scenario);
+  const container=$('community-results');container.replaceChildren();
+  if(!communityAudit){container.append(el('p','No community-market observations supplied.'));return;}
+  const {market,sector,outcomes}=communityAudit;
+  const section=(title,lines)=>{const d=el('div',undefined,'record');d.append(el('h3',title));for(const line of lines)d.append(el('p',line,'reason'));container.append(d);};
+  if(market)section('Local wage reference · '+market.geography,[market.referenceFloorAnnual===null?'Reference unavailable: evidence missing or stale.':'Uniform needs-based floor: '+money(market.referenceFloorAnnual)+' / year',...market.results.map(r=>r.title+': '+(r.status==='review'?money(r.referenceAnnual)+' reference · '+r.belowReferenceCount+' below reference · local market discount '+r.localMarketDiscountPct+'%':r.status))]);
+  if(sector)section('Sector wage suppression screening',[sector.scope+' · '+sector.years.join('–'),'Real compensation '+sector.realCompensationGrowthPct+'% · productivity '+sector.productivityGrowthPct+'% · gap '+sector.gapPctPoints+' percentage points','Labour share change: '+sector.labourShareChangePctPoints+' points · employer HHI: '+(sector.employerHHI??'Unavailable'),sector.signals.join(' · ')||'No threshold signals',sector.conclusion]);
+  if(outcomes){const labels={realMedianWageIndex:'Real median wage index',livingWageCoveragePct:'Living wage coverage (%)',localSupplierSpendPct:'Local purchasing (%)',predictableSchedulePct:'Predictable schedules (%)',voluntaryTurnoverPct:'Voluntary turnover (%)',injuriesPer100FTE:'Injuries per 100 FTE',grievancesResolvedOnTimePct:'Grievances resolved on time (%)'};section('Worker and community outcomes',[outcomes.scope,...outcomes.results.map(r=>labels[r.metric]+': '+r.baseline+' → '+r.current+' ('+r.status+')'),outcomes.missingSafeguards.length?'Worker-rights safeguards not verified: '+outcomes.missingSafeguards.join(', '):'All declared worker-rights safeguards present; independent verification required.',outcomes.conclusion]);}
+}
 function refresh(){
-  refreshPay();
+  refreshPay();refreshCommunity();
   results=assessPortfolio(scenario.proposals,scenario.company,policy,scenario.now);
   const c=scenario.company;
   $('company').textContent=c.name+' · scenario as of '+scenario.now.slice(0,10);
@@ -45,6 +61,6 @@ function refresh(){
 function fields(){const f=$('policy');for(const k of ['minCash','maxDelegatedSpend','maxRisk','maxEvidenceAgeDays'])f.elements[k].value=policy[k];$('weights').replaceChildren(...dimensions.map(k=>{const l=el('label',k);const i=el('input');i.type='number';i.name=k;i.min=0;i.max=100;i.required=true;i.value=policy.weights[k];l.append(i);return l;}));}
 $('policy').onsubmit=e=>{e.preventDefault();try{clearError();const f=new FormData(e.target),next={minCash:+f.get('minCash'),maxDelegatedSpend:+f.get('maxDelegatedSpend'),maxRisk:+f.get('maxRisk'),maxEvidenceAgeDays:+f.get('maxEvidenceAgeDays'),weights:Object.fromEntries(dimensions.map(k=>[k,+f.get(k)]))};assessPortfolio(scenario.proposals,scenario.company,next,scenario.now);if(log.length&&!confirm('Start a new cycle and clear the session record? Export it first if needed.'))return;policy=next;log=[];refresh();}catch(e){fail(e);}};
 $('reset').onclick=()=>{if(log.length&&!confirm('Reset and clear session record?'))return;scenario=demoScenario();policy=structuredClone(basePolicy);payPolicy=structuredClone(remunerationPolicy);log=[];clearError();fields();payFields();refresh();};
-$('import').onchange=async e=>{try{clearError();const file=e.target.files[0];if(!file)return;if(file.size>1_000_000)throw Error('Scenario exceeds 1 MB');const next=JSON.parse(await file.text());if(typeof next.company?.name!=='string'||!next.proposals?.length)throw Error('Scenario requires company name and proposals');assessPortfolio(next.proposals,next.company,policy,next.now);if(next.remuneration)auditRemuneration(next.remuneration,payPolicy);if(log.length&&!confirm('Replace scenario and clear session record?'))return;scenario=next;log=[];refresh();}catch(err){fail(err);}finally{e.target.value='';}};
-$('export').onclick=()=>{const blob=new Blob([JSON.stringify({version:2,scenario:Object.fromEntries(Object.entries(scenario).filter(([key])=>key!=='remuneration')),policy,payPolicy,payAudit,results,records:log,mode:'simulation'},null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='executive-zero-cycle.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
+$('import').onchange=async e=>{try{clearError();const file=e.target.files[0];if(!file)return;if(file.size>1_000_000)throw Error('Scenario exceeds 1 MB');const next=JSON.parse(await file.text());if(typeof next.company?.name!=='string'||!next.proposals?.length)throw Error('Scenario requires company name and proposals');assessPortfolio(next.proposals,next.company,policy,next.now);if(next.remuneration)auditRemuneration(next.remuneration,payPolicy);reviewCommunity(next);if(log.length&&!confirm('Replace scenario and clear session record?'))return;scenario=next;log=[];refresh();}catch(err){fail(err);}finally{e.target.value='';}};
+$('export').onclick=()=>{const blob=new Blob([JSON.stringify({version:3,scenario:Object.fromEntries(Object.entries(scenario).filter(([key])=>!['remuneration','community'].includes(key))),policy,payPolicy,payAudit,communityPolicy,communityAudit,results,records:log,mode:'simulation'},null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='executive-zero-cycle.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
 fields();payFields();refresh();
