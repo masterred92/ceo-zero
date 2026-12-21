@@ -5,12 +5,18 @@ import {
   lernerBenchmark,
   marketPassThroughCeiling,
   transitionTrajectory,
+  CHARTER_MECHANISMS,
   type CharterMechanism,
   type LernerBenchmark,
   type MarketStructure,
   type PassThroughRegime,
   type TrajectoryYear,
 } from "./market-structure";
+import {
+  compareIncentiveMechanisms,
+  illustrativePeerCosts,
+  type IncentiveComparison,
+} from "./incentive-pricing";
 
 export type { CharterMechanism, MarketStructure, PassThroughRegime };
 
@@ -38,6 +44,7 @@ export interface SavingsInput {
   execEquityShare?: number;
   agencyPhi?: number;
   operatingCashFlowUsd?: number;
+  sharedSavingsTheta?: number;
 }
 
 export interface SavingsResult {
@@ -72,6 +79,7 @@ export interface SavingsResult {
   execEquityShare: number;
   lerner: LernerBenchmark;
   trajectory: TrajectoryYear[];
+  incentives: IncentiveComparison;
   notes: string[];
 }
 
@@ -118,12 +126,22 @@ export function simulateSavings(input: SavingsInput): SavingsResult {
   if (!["market-only", "charter-mandated"].includes(passThroughRegime)) {
     throw new Error(`Unknown pass-through regime: ${passThroughRegime}`);
   }
-  if (!["none", "patronage-dividend", "atc-ceiling", "yardstick-disclosure"].includes(charterMechanism)) {
+  if (!CHARTER_MECHANISMS.includes(charterMechanism)) {
     throw new Error(`Unknown charter mechanism: ${charterMechanism}`);
   }
   const ceiling = marketPassThroughCeiling(marketStructure, input.priceElasticity);
   const lerner = lernerBenchmark(input.currentPriceUsd, input.priceElasticity);
   const marginalCost = lerner.impliedMarginalCostUsd ?? input.currentPriceUsd * 0.7;
+  const atcBaseUsd = marginalCost + executiveOverheadUsd / input.unitsSold;
+  const atcAfterUsd = marginalCost + Math.max(0, executiveOverheadUsd - freedExecutiveUsd) / input.unitsSold;
+  const incentives = compareIncentiveMechanisms({
+    firmId: "illustrative-firm",
+    atcUsd: atcAfterUsd,
+    atcBaseUsd,
+    peers: illustrativePeerCosts(atcBaseUsd, "illustrative-firm"),
+    theta: input.sharedSavingsTheta,
+    illustrative: input.illustrative,
+  });
   let consumerPoolUsd = 0;
   let delivery: "price" | "rebate" = "price";
   let forcedPrice: number | null = null;
@@ -152,6 +170,22 @@ export function simulateSavings(input: SavingsInput): SavingsResult {
     consumerPoolUsd = cut * input.unitsSold;
     mechanismNote =
       "Yardstick disclosure publishes per-unit executive overhead. The illustrated Bertrand response matches the disclosed gap and stops at marginal cost.";
+  } else if (charterMechanism === "naive-cost-plus") {
+    const row = incentives.mechanisms.find((item) => item.id === "naive-cost-plus")!;
+    forcedPrice = row.priceUsd;
+    consumerPoolUsd = Math.max(0, (input.currentPriceUsd - (forcedPrice ?? input.currentPriceUsd)) * input.unitsSold);
+    mechanismNote = row.xInefficiencyWarning ?? row.summary;
+  } else if (charterMechanism === "exogenous-yardstick") {
+    const row = incentives.mechanisms.find((item) => item.id === "exogenous-yardstick")!;
+    forcedPrice = row.priceUsd;
+    consumerPoolUsd = Math.max(0, (input.currentPriceUsd - (forcedPrice ?? input.currentPriceUsd)) * input.unitsSold);
+    mechanismNote = row.summary;
+  } else if (charterMechanism === "tapered-shared-savings") {
+    const row = incentives.mechanisms.find((item) => item.id === "tapered-shared-savings")!;
+    consumerPoolUsd = row.rebatePerUnitUsd * input.unitsSold;
+    delivery = "rebate";
+    forcedPrice = input.currentPriceUsd;
+    mechanismNote = row.summary;
   } else if (passThroughRegime === "market-only") {
     consumerPoolUsd = totalFreedUsd * ceiling;
     mechanismNote =
@@ -241,6 +275,7 @@ export function simulateSavings(input: SavingsInput): SavingsResult {
     execEquityShare: equity,
     lerner,
     trajectory,
+    incentives,
     notes,
   };
 }
@@ -326,6 +361,13 @@ export function savingsToMarkdown(result: SavingsResult): string {
     `- Charter mechanism: ${result.charterMechanism}`,
     `- Market ceiling: ${result.marketPassThroughCeiling}`,
     `- Agency drag: $${result.agencyCostUsd.toLocaleString()} at executive equity ${(result.execEquityShare * 100).toFixed(1)}%`,
+    "",
+    "## Incentive contrast",
+    "",
+    ...result.incentives.mechanisms.map(
+      (row) =>
+        `- ${row.label}: ${row.formula}. Marginal retention ${(row.marginalRetentionRate * 100).toFixed(0)}%. ${row.xInefficiencyWarning ?? row.summary}`,
+    ),
     "",
     "## 1 / 5 / 10 year trajectory",
     "",

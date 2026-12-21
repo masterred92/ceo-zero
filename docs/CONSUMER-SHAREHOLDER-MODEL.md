@@ -79,6 +79,19 @@ Executive pay is a fixed cost. A neoclassical price that satisfies marginal reve
 - **Customer patronage dividend:** the fixed-overhead saving is rebated at year end. The list price stays on the marginal clearing.
 - **Average-cost ceiling:** the ceiling falls with fixed overhead and stays at or above marginal cost, so remaining fixed cost is recovered and the ceiling does not ration output.
 - **Yardstick disclosure:** per-unit executive overhead is published. The illustrated Bertrand response matches that gap and stops at marginal cost.
+- **Naive cost-plus:** price equals this firm's own average total cost. Marginal cost-cutting retention is 0%. The simulator warns that this is an X-inefficiency.
+- **Exogenous yardstick:** `P_i = mean(ATC of peers excluding firm i)`. This firm's own cost does not set its price, so marginal cost-cutting retention is 100%.
+- **Tapered shared-savings:** `rebate = theta × (ATC_base − ATC_i)`, with default `theta = 0.70`. Customers receive theta of the incremental saving and the firm retains `1 − theta`.
+
+Peer costs in the built-in contrast are illustrative synthetic figures. They are not observed prices of any named firm.
+
+## Institutional ledger and macro split
+
+The institutional ledger posts integer cents and rejects an unbalanced entry. After every posting it checks `assets === liabilities + equity`. Net savings deduct replacement software, transition cost, and the independent audit first, then split the remainder by basis points with no lost or created cents.
+
+The approval log is append-only and SHA-256 hash-chained. The same actor cannot approve their own proposal, execute their own approval, or audit their own execution. A challenge wipes prior approvals and blocks execution until it is resolved. An approval older than 24 hours cannot authorize execution. A governance amendment needs at least two-thirds of seated board members.
+
+The macro simulator compares three illustrative regimes across 1, 5, 10, and 25 years: 100% consumption and rebates, the Solow-Swan golden rule with savings rate equal to capital share alpha, and status-quo executive rent. Built-in firm and economy figures are synthetic.
 
 The Lerner line `P = (e / (e − 1)) × MC` is a read-only reference. It is not a price the charter sets.
 

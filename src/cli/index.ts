@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { GRAPH } from "../data/graph";
 import { checkGraphIntegrity } from "../graph/integrity";
 import { allocateCapital, CAPITAL_ALLOCATOR_PRESETS } from "../engines/capital-allocator";
@@ -16,6 +17,16 @@ import { auditPayFairness, PAY_FAIRNESS_PRESET } from "../engines/pay-fairness";
 import { assessCommunityOutcomes, COMMUNITY_PRESET, referenceWage } from "../engines/community-safeguards";
 import { buildOrgWaterfall } from "../engines/waterfall";
 import { simulateEconomyStress, ECONOMY_STRESS_PRESET } from "../engines/economy-stress";
+import {
+  DEFAULT_STRESS_SEED,
+  DEFAULT_STRESS_TRIALS,
+  ILLUSTRATIVE_LIQUIDITY,
+  formatCents,
+  importInstitutionalState,
+  runInstitutionalDemo,
+  runLiquidityStress,
+} from "../engines/institutional-ledger";
+import { ILLUSTRATIVE_ECONOMY, macroToMarkdown, simulateMacro } from "../engines/macro-simulator";
 import type { CharterMechanism, MarketStructure, PassThroughRegime } from "../engines/market-structure";
 import { computeCounters, fullCeoZero } from "../graph/simulation";
 import { DEFAULT_HUD } from "../graph/url-state";
@@ -48,7 +59,9 @@ function emit(data: unknown, markdown: string, table: string, flags: Record<stri
 const COMMAND_FLAGS: Record<string, string[]> = {
   help: ["help", "json", "markdown"],
   "capital-allocator": ["preset", "volatility", "mu", "sleeve", "json", "markdown", "help"],
-  "savings-simulator": ["preset", "market", "regime", "mechanism", "json", "markdown", "help"],
+  "savings-simulator": ["preset", "market", "regime", "mechanism", "theta", "json", "markdown", "help"],
+  ledger: ["state-file", "seed", "trials", "json", "markdown", "help"],
+  macro: ["firms", "alpha", "mpc", "s", "friction", "json", "markdown", "help"],
   "proxy-forge": ["template", "company", "proponent", "json", "markdown", "help"],
   "decision-router": ["preset", "json", "markdown", "help"],
   "ma-scorer": ["preset", "json", "markdown", "help"],
@@ -65,6 +78,203 @@ const COMMAND_FLAGS: Record<string, string[]> = {
   "economy-stress": ["json", "markdown", "help"],
 };
 
+function positionals(argv: string[]): string[] {
+  const rest = argv.slice(1);
+  const found: string[] = [];
+  for (let index = 0; index < rest.length; index += 1) {
+    const token = rest[index]!;
+    if (token.startsWith("--")) {
+      const next = rest[index + 1];
+      if (next && !next.startsWith("--")) index += 1;
+      continue;
+    }
+    found.push(token);
+  }
+  return found;
+}
+
+function assertLedgerFlags(subcommand: string, flags: Record<string, string | boolean>): void {
+  const allowed: Record<string, string[]> = {
+    demo: ["state-file", "seed", "json", "markdown", "help"],
+    verify: ["state-file", "json", "help"],
+    "stress-test": ["seed", "trials", "json", "markdown", "help"],
+  };
+  const set = new Set(allowed[subcommand] ?? []);
+  for (const [key, value] of Object.entries(flags)) {
+    if (!set.has(key)) throw new Error(`Unknown flag: --${key}`);
+    if (key !== "json" && key !== "markdown" && key !== "help" && typeof value !== "string") {
+      throw new Error(`--${key} requires a value.`);
+    }
+  }
+  if (flags.json && flags.markdown) throw new Error("Choose either --json or --markdown.");
+}
+
+function integerFlag(flags: Record<string, string | boolean>, key: string, fallback: number): number {
+  if (!(key in flags)) return fallback;
+  const value = flagNumber(flags, key);
+  if (value === undefined || !Number.isInteger(value)) throw new Error(`--${key} requires an integer.`);
+  return value;
+}
+
+function runLedger(argv: string[], flags: Record<string, string | boolean>): CliResult {
+  const args = positionals(argv);
+  if (args.length === 0) throw new Error("ledger requires a subcommand: demo, verify, or stress-test.");
+  if (args.length > 1) throw new Error(`Unexpected argument: ${args[1]}`);
+  const subcommand = args[0]!;
+  if (subcommand !== "demo" && subcommand !== "verify" && subcommand !== "stress-test") {
+    throw new Error(`Unknown ledger subcommand: ${subcommand}`);
+  }
+  assertLedgerFlags(subcommand, flags);
+  if (flags.help) {
+    return {
+      code: 0,
+      stdout: [
+        "ledger demo [--state-file path] [--seed n] [--json|--markdown]",
+        "ledger verify --state-file path [--json]",
+        "ledger stress-test [--seed n] [--trials n] [--json|--markdown]",
+        "Illustrative desk only. Not a real-company extract.",
+        "",
+      ].join("\n"),
+      stderr: "",
+    };
+  }
+
+  if (subcommand === "stress-test") {
+    const seed = integerFlag(flags, "seed", DEFAULT_STRESS_SEED);
+    const trials = integerFlag(flags, "trials", DEFAULT_STRESS_TRIALS);
+    const result = runLiquidityStress({ ...ILLUSTRATIVE_LIQUIDITY, seed, trials });
+    const table = [
+      `${result.label} (illustrative)`,
+      formatTable(
+        ["Metric", "Value"],
+        [
+          ["Seed", String(result.seed)],
+          ["Trials", String(result.trials)],
+          ["Insolvency rate", result.insolvencyRate.toFixed(4)],
+          ["Minimum cash reserve", formatCents(result.minimumCashReserveCents)],
+          ["Surplus-dividend pause rate", result.surplusDividendPauseRate.toFixed(4)],
+        ],
+      ),
+    ].join("\n");
+    const markdown = [
+      "# Liquidity stress",
+      "",
+      "_Illustrative synthetic cash path. Not a forecast for any named firm._",
+      "",
+      `- Seed: ${result.seed}`,
+      `- Trials: ${result.trials}`,
+      `- Insolvency rate: ${result.insolvencyRate}`,
+      `- Minimum cash reserve: ${formatCents(result.minimumCashReserveCents)}`,
+      `- Surplus-dividend pause rate: ${result.surplusDividendPauseRate}`,
+      "",
+      ...result.notes.map((note) => `- ${note}`),
+      "",
+    ].join("\n");
+    const json = {
+      ...result,
+      minimumCashReserveCents: result.minimumCashReserveCents.toString(),
+    };
+    return { code: 0, stdout: emit(json, markdown, table, flags), stderr: "" };
+  }
+
+  if (subcommand === "verify") {
+    const path = flagString(flags, "state-file", "");
+    if (!path) throw new Error("ledger verify requires --state-file.");
+    if (!existsSync(path)) throw new Error(`State file not found: ${path}`);
+    const loaded = importInstitutionalState(JSON.parse(readFileSync(path, "utf8")));
+    const chain = loaded.kernel.verifyChain();
+    const sheet = loaded.ledger.balanceSheet();
+    const ok = chain.ok && sheet.balanced;
+    const payload = {
+      illustrative: true,
+      ok,
+      chain,
+      assetsCents: sheet.assetsCents.toString(),
+      liabilitiesCents: sheet.liabilitiesCents.toString(),
+      equityCents: sheet.equityCents.toString(),
+      balanced: sheet.balanced,
+    };
+    const table = [
+      ok ? "State file verifies." : "State file failed verification.",
+      formatTable(
+        ["Check", "Value"],
+        [
+          ["Chain", String(chain.ok)],
+          ["Events", String(chain.eventCount)],
+          ["Assets", formatCents(sheet.assetsCents)],
+          ["Liabilities", formatCents(sheet.liabilitiesCents)],
+          ["Equity", formatCents(sheet.equityCents)],
+          ["Balanced", String(sheet.balanced)],
+        ],
+      ),
+      ...chain.failures.map((failure) => `${failure.kind} at seq ${failure.seq}: ${failure.detail}`),
+    ].join("\n");
+    return { code: ok ? 0 : 1, stdout: flags.json ? `${JSON.stringify(payload, null, 2)}\n` : `${table}\n`, stderr: ok ? "" : "Verification failed.\n" };
+  }
+
+  const seed = integerFlag(flags, "seed", DEFAULT_STRESS_SEED);
+  const stateFile = flagString(flags, "state-file", "");
+  if (stateFile && existsSync(stateFile)) {
+    const loaded = importInstitutionalState(JSON.parse(readFileSync(stateFile, "utf8")));
+    const chain = loaded.kernel.verifyChain();
+    const sheet = loaded.ledger.balanceSheet();
+    if (!chain.ok || !sheet.balanced) {
+      throw new Error("Existing state file failed verification and was left unchanged.");
+    }
+    const table = `Append-only state file already verifies: ${stateFile}\n`;
+    const payload = { illustrative: true, persisted: true, rewritten: false, path: stateFile, events: chain.eventCount, balanced: sheet.balanced };
+    return {
+      code: 0,
+      stdout: flags.json ? `${JSON.stringify(payload, null, 2)}\n` : flags.markdown ? `# Ledger state\n\n${table}` : table,
+      stderr: "",
+    };
+  }
+
+  const demo = runInstitutionalDemo({ seed });
+  if (stateFile) writeFileSync(stateFile, `${JSON.stringify(demo.state, null, 2)}\n`);
+  const table = [
+    `${demo.label} (illustrative)`,
+    formatTable(
+      ["Metric", "Value"],
+      [
+        ["Chain ok", String(demo.chain.ok)],
+        ["Tamper caught", String(!demo.tamper.ok)],
+        ["Assets", formatCents(BigInt(demo.balanceSheet.assetsCents))],
+        ["Liabilities", formatCents(BigInt(demo.balanceSheet.liabilitiesCents))],
+        ["Equity", formatCents(BigInt(demo.balanceSheet.equityCents))],
+        ["Balanced", String(demo.balanceSheet.balanced)],
+        ["Net savings cents", demo.distribution.netSavingsCents],
+        ["Insolvency rate", demo.stress.insolvencyRate.toFixed(4)],
+        ["Minimum cash reserve", formatCents(BigInt(demo.stress.minimumCashReserveCents))],
+        ["Pause rate", demo.stress.surplusDividendPauseRate.toFixed(4)],
+      ],
+    ),
+    stateFile ? `Wrote append-only state to ${stateFile}` : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
+  const markdown = [
+    "# Institutional ledger demo",
+    "",
+    "_Illustrative desk. Not a real company, filing, or audit opinion._",
+    "",
+    `- Chain ok: ${demo.chain.ok}`,
+    `- Tamper caught: ${!demo.tamper.ok}`,
+    `- Assets: ${formatCents(BigInt(demo.balanceSheet.assetsCents))}`,
+    `- Liabilities: ${formatCents(BigInt(demo.balanceSheet.liabilitiesCents))}`,
+    `- Equity: ${formatCents(BigInt(demo.balanceSheet.equityCents))}`,
+    `- Balanced: ${demo.balanceSheet.balanced}`,
+    `- Net savings cents: ${demo.distribution.netSavingsCents}`,
+    `- Insolvency rate: ${demo.stress.insolvencyRate}`,
+    `- Minimum cash reserve: ${formatCents(BigInt(demo.stress.minimumCashReserveCents))}`,
+    `- Surplus-dividend pause rate: ${demo.stress.surplusDividendPauseRate}`,
+    "",
+    ...demo.notes.map((note) => `- ${note}`),
+    "",
+  ].join("\n");
+  return { code: 0, stdout: emit(demo, markdown, table, flags), stderr: "" };
+}
+
 function assertFlags(command: string, flags: Record<string, string | boolean>): void {
   const allowed = new Set(COMMAND_FLAGS[command] ?? []);
   for (const [key, value] of Object.entries(flags)) {
@@ -80,6 +290,7 @@ export function runCli(argv: string[]): CliResult {
   try {
     const { command, flags } = parseArgv(argv);
     if (!COMMAND_FLAGS[command]) return { code: 1, stdout: "", stderr: `Unknown command: ${command}\n` };
+    if (command === "ledger") return runLedger(argv, flags);
     assertFlags(command, flags);
     if (command === "help" || flags.help) {
       return {
@@ -89,7 +300,11 @@ export function runCli(argv: string[]): CliResult {
           "",
           "Commands:",
           "  capital-allocator [--preset name] [--volatility n] [--mu n] [--sleeve 0-1] [--json|--markdown]",
-          "  savings-simulator [--preset name] [--market structure] [--regime market-only|charter-mandated] [--mechanism none|patronage-dividend|atc-ceiling|yardstick-disclosure] [--json|--markdown]",
+          "  savings-simulator [--preset name] [--market structure] [--regime market-only|charter-mandated] [--mechanism none|patronage-dividend|atc-ceiling|yardstick-disclosure|naive-cost-plus|exogenous-yardstick|tapered-shared-savings] [--theta n] [--json|--markdown]",
+          "  ledger demo [--state-file path] [--seed n] [--json|--markdown]",
+          "  ledger verify --state-file path [--json]",
+          "  ledger stress-test [--seed n] [--trials n] [--json|--markdown]",
+          "  macro [--firms n] [--alpha n] [--mpc n] [--s n] [--friction n] [--json|--markdown]",
           "  proxy-forge [--template id] [--company name] [--proponent name] [--json|--markdown]",
           "  decision-router [--preset name] [--json|--markdown]",
           "  ma-scorer [--preset name] [--json|--markdown]",
@@ -153,7 +368,14 @@ export function runCli(argv: string[]): CliResult {
       const market = flagString(flags, "market", base.marketStructure ?? "oligopoly") as MarketStructure;
       const regime = flagString(flags, "regime", base.passThroughRegime ?? "charter-mandated") as PassThroughRegime;
       const mechanism = flagString(flags, "mechanism", base.charterMechanism ?? "none") as CharterMechanism;
-      const result = simulateSavings({ ...base, marketStructure: market, passThroughRegime: regime, charterMechanism: mechanism });
+      const theta = flagNumber(flags, "theta");
+      const result = simulateSavings({
+        ...base,
+        marketStructure: market,
+        passThroughRegime: regime,
+        charterMechanism: mechanism,
+        sharedSavingsTheta: theta,
+      });
       const table = [
         result.label,
         formatTable(
@@ -361,6 +583,43 @@ export function runCli(argv: string[]): CliResult {
       );
       const markdown = ["# Org and cost waterfall", "", ...picture.notes.map((line) => `- ${line}`), ""].join("\n");
       return { code: 0, stdout: emit(picture, markdown, table, flags), stderr: "" };
+    }
+
+    if (command === "macro") {
+      const extra = positionals(argv);
+      if (extra.length > 0) throw new Error(`Unexpected argument: ${extra[0]}`);
+      const firms = flagNumber(flags, "firms") ?? ILLUSTRATIVE_ECONOMY.firmCount;
+      const alpha = flagNumber(flags, "alpha") ?? ILLUSTRATIVE_ECONOMY.alpha;
+      const mpc = flagNumber(flags, "mpc") ?? ILLUSTRATIVE_ECONOMY.consumerMpc;
+      const retained = flagNumber(flags, "s") ?? ILLUSTRATIVE_ECONOMY.retainedInvestmentShare;
+      const friction = flagNumber(flags, "friction") ?? ILLUSTRATIVE_ECONOMY.transitionFriction;
+      const result = simulateMacro({
+        ...ILLUSTRATIVE_ECONOMY,
+        firmCount: firms,
+        alpha,
+        consumerMpc: mpc,
+        retainedInvestmentShare: retained,
+        transitionFriction: friction,
+      });
+      const table = [
+        `${result.label} (illustrative synthetic economy)`,
+        formatTable(
+          ["Regime", "s", "Year-25 k", "Steady c*", "Steady w*", "Year-1 demand"],
+          result.regimes.map((regime) => {
+            const year25 = regime.snapshots.find((row) => row.year === 25)!;
+            const year1 = regime.snapshots.find((row) => row.year === 1)!;
+            return [
+              regime.label,
+              String(regime.savingsRate),
+              String(year25.capitalPerWorker),
+              String(regime.steadyState.consumptionPerWorker),
+              String(regime.steadyState.realWage),
+              String(year1.dollars.demandImpulseUsd),
+            ];
+          }),
+        ),
+      ].join("\n");
+      return { code: 0, stdout: emit(result, macroToMarkdown(result), table, flags), stderr: "" };
     }
 
     if (command === "economy-stress") {
