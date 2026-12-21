@@ -16,6 +16,7 @@ interface SnapshotPanelProps {
   onSelectLeft: (id: string) => void;
   onSelectRight: (id: string) => void;
   onShare: () => void;
+  onRestore: (id: string) => void;
   shareNote?: string;
 }
 
@@ -27,6 +28,7 @@ export function SnapshotPanel({
   onSelectLeft,
   onSelectRight,
   onShare,
+  onRestore,
   shareNote,
 }: SnapshotPanelProps) {
   const left = snapshots.find((item) => item.id === leftId) ?? null;
@@ -79,8 +81,14 @@ export function SnapshotPanel({
             <p>{formatUsd(right.counters.annualOverheadFreedUsd)} overhead</p>
             <p className="small">
               Delta redundancy {(right.counters.redundancyPct - left.counters.redundancyPct).toFixed(1)} pts · overhead{" "}
-              {formatUsd(right.counters.annualOverheadFreedUsd - left.counters.annualOverheadFreedUsd)}
+              {formatUsd(right.counters.annualOverheadFreedUsd - left.counters.annualOverheadFreedUsd)} · consumer{" "}
+              {formatUsd(right.counters.consumerPriceSavingsUsd - left.counters.consumerPriceSavingsUsd)} · FCF{" "}
+              {formatUsd(right.counters.shareholderFcfLiftUsd - left.counters.shareholderFcfLiftUsd)} · latency{" "}
+              {(right.counters.decisionLatencyDaysSaved - left.counters.decisionLatencyDaysSaved).toFixed(1)} days
             </p>
+            <button className="ghost" onClick={() => onRestore(right.id)}>
+              Restore right snapshot
+            </button>
           </div>
         </div>
       )}

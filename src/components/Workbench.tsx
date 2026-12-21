@@ -1,7 +1,10 @@
-import { useMemo, useState } from "react";
-import type { WorkbenchToolId } from "../types";
+import { useEffect, useMemo, useState } from "react";
+import type { GraphDataset, TierFilter, WorkbenchToolId } from "../types";
+import type { HudTuning } from "../graph/url-state";
+import type { ReplacementMap } from "../graph/simulation";
 import {
   CAPITAL_ALLOCATOR_PRESETS,
+  CAPITAL_USE_CATEGORIES,
   allocateCapital,
   type AllocatorInput,
   type CapitalUse,
@@ -29,9 +32,10 @@ import {
 import { MA_SCORER_PRESETS, scoreDeal, type DealInput } from "../engines/ma-scorer";
 import { LEDGER_PRESETS, synthesizeLedger, type LedgerInput } from "../engines/ledger-synthesizer";
 import { PAY_CAP_PRESETS, evaluatePayCap, type PayCapInput } from "../engines/audit-pay-cap";
-import { asBoolean, asNumber, parseCsv } from "../lib/csv";
+import { asBoolean, asNumber, parseCsv, parseJsonObject } from "../lib/csv";
 import { downloadJson, downloadMarkdown } from "../lib/download";
 import { BarChart, SplitChart } from "./Charts";
+import { CommunityTool, EconomyStressTool, FilingTool, MandateTool, PayFairnessTool, VoteTool, WaterfallTool } from "./Suite";
 
 const TOOLS: { id: WorkbenchToolId; label: string }[] = [
   { id: "capital-allocator", label: "Capital Allocator" },
@@ -42,14 +46,26 @@ const TOOLS: { id: WorkbenchToolId; label: string }[] = [
   { id: "ledger-synthesizer", label: "Ledger Synthesizer" },
   { id: "raci-protocol", label: "RACI-as-Code" },
   { id: "audit-pay-cap", label: "Audit & Pay-Cap" },
+  { id: "filing-extract", label: "Filing paste" },
+  { id: "waterfall", label: "Org & waterfall" },
+  { id: "vote-simulator", label: "Shareholder vote" },
+  { id: "mandate-kernel", label: "Mandate kernel" },
+  { id: "pay-fairness", label: "Pay fairness" },
+  { id: "community-safeguards", label: "Worker safeguards" },
+  { id: "economy-stress", label: "Circulating capital" },
 ];
 
 interface WorkbenchProps {
   tool: WorkbenchToolId;
   onTool: (tool: WorkbenchToolId) => void;
+  graph: GraphDataset;
+  replaced: ReplacementMap;
+  tier: TierFilter;
+  hud: HudTuning;
 }
 
-export function Workbench({ tool, onTool }: WorkbenchProps) {
+export function Workbench({ tool, onTool, graph, replaced, tier, hud }: WorkbenchProps) {
+  const [savingsSeed, setSavingsSeed] = useState<SavingsInput | null>(null);
   return (
     <div className="workbench">
       <div className="row" style={{ marginBottom: 14 }}>
@@ -60,36 +76,89 @@ export function Workbench({ tool, onTool }: WorkbenchProps) {
         ))}
       </div>
       {tool === "capital-allocator" && <AllocatorTool />}
-      {tool === "savings-simulator" && <SavingsTool />}
+      {tool === "savings-simulator" && <SavingsTool seed={savingsSeed} />}
       {tool === "proxy-forge" && <ProxyTool />}
       {(tool === "decision-router" || tool === "raci-protocol") && <RouterTool raciOnly={tool === "raci-protocol"} />}
       {tool === "ma-scorer" && <MaTool />}
       {tool === "ledger-synthesizer" && <LedgerTool />}
       {tool === "audit-pay-cap" && <PayCapTool />}
+      {tool === "filing-extract" && (
+        <FilingTool
+          onApply={(input) => {
+            setSavingsSeed(input);
+            onTool("savings-simulator");
+          }}
+        />
+      )}
+      {tool === "waterfall" && <WaterfallTool graph={graph} replaced={replaced} tier={tier} hud={hud} />}
+      {tool === "vote-simulator" && <VoteTool />}
+      {tool === "mandate-kernel" && <MandateTool />}
+      {tool === "pay-fairness" && <PayFairnessTool />}
+      {tool === "community-safeguards" && <CommunityTool />}
+      {tool === "economy-stress" && <EconomyStressTool />}
     </div>
   );
 }
 
 function ImportBox({ onLoad }: { onLoad: (text: string) => void }) {
   const [text, setText] = useState("");
+  const [error, setError] = useState("");
   return (
     <div className="stack">
       <label className="field">
         <span>Paste JSON or CSV from a 10-K / DEF 14A extract or your own model</span>
         <textarea value={text} onChange={(event) => setText(event.target.value)} />
       </label>
-      <button className="ghost" onClick={() => onLoad(text)}>
+      <button
+        className="ghost"
+        onClick={() => {
+          try {
+            onLoad(text);
+            setError("");
+          } catch (cause) {
+            setError(cause instanceof Error ? cause.message : "Import failed.");
+          }
+        }}
+      >
         Import pasted data
       </button>
+      {error && <p className="error small">{error}</p>}
     </div>
   );
+}
+
+function validateUse(use: CapitalUse, index: number): CapitalUse {
+  if (!CAPITAL_USE_CATEGORIES.includes(use.category)) {
+    throw new Error(`Row ${index + 1} has unknown category "${String(use.category)}". Use one of: ${CAPITAL_USE_CATEGORIES.join(", ")}.`);
+  }
+  if (!Number.isFinite(use.investmentUsd) || use.investmentUsd < 0) {
+    throw new Error(`Row ${index + 1} needs a finite non-negative investment.`);
+  }
+  if (!use.annualCashFlows.every((flow) => Number.isFinite(flow))) {
+    throw new Error(`Row ${index + 1} has a non-finite cash flow.`);
+  }
+  return use;
 }
 
 function AllocatorTool() {
   const [preset, setPreset] = useState("illustrative-sp500-retailer");
   const [input, setInput] = useState<AllocatorInput>(CAPITAL_ALLOCATOR_PRESETS[preset]!);
   const [scenarioB, setScenarioB] = useState<ReturnType<typeof allocateCapital> | null>(null);
-  const result = useMemo(() => allocateCapital(input), [input]);
+  const result = useMemo(() => {
+    try {
+      return allocateCapital(input);
+    } catch {
+      return null;
+    }
+  }, [input]);
+  const allocationError = useMemo(() => {
+    try {
+      allocateCapital(input);
+      return "";
+    } catch (cause) {
+      return cause instanceof Error ? cause.message : "Allocation failed.";
+    }
+  }, [input]);
 
   const loadPreset = (key: string) => {
     setPreset(key);
@@ -100,25 +169,31 @@ function AllocatorTool() {
     const trimmed = text.trim();
     if (!trimmed) return;
     if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
-      const parsed = JSON.parse(trimmed) as AllocatorInput | CapitalUse[];
-      if (Array.isArray(parsed)) setInput({ ...input, uses: parsed });
+      const parsed = parseJsonObject(trimmed) as AllocatorInput | CapitalUse[];
+      if (Array.isArray(parsed)) setInput({ ...input, uses: parsed.map((use, index) => validateUse(use, index)) });
       else setInput(parsed);
       return;
     }
     const rows = parseCsv(trimmed);
-    const uses: CapitalUse[] = rows.map((row, index) => ({
-      id: row.id || `use-${index + 1}`,
-      name: row.name || `Imported use ${index + 1}`,
-      category: (row.category as CapitalUseCategory) || "rd",
-      investmentUsd: asNumber(row.investmentUsd),
-      annualCashFlows: (row.annualCashFlows || "")
-        .split(/[|; ]+/)
-        .filter(Boolean)
-        .map((value) => asNumber(value)),
-      riskScore: asNumber(row.riskScore, 0.3),
-      organicAlternativeNpvUsd: row.organicAlternativeNpvUsd ? asNumber(row.organicAlternativeNpvUsd) : undefined,
-      ceoCompLinked: asBoolean(row.ceoCompLinked),
-    }));
+    if (rows.length === 0) throw new Error("CSV needs a header row and at least one use.");
+    const uses: CapitalUse[] = rows.map((row, index) =>
+      validateUse(
+        {
+          id: row.id || `use-${index + 1}`,
+          name: row.name || `Imported use ${index + 1}`,
+          category: (row.category as CapitalUseCategory) || "rd",
+          investmentUsd: asNumber(row.investmentUsd),
+          annualCashFlows: (row.annualCashFlows || "")
+            .split(/[|; ]+/)
+            .filter(Boolean)
+            .map((value) => asNumber(value)),
+          riskScore: asNumber(row.riskScore, 0.3),
+          organicAlternativeNpvUsd: row.organicAlternativeNpvUsd ? asNumber(row.organicAlternativeNpvUsd) : undefined,
+          ceoCompLinked: asBoolean(row.ceoCompLinked),
+        },
+        index,
+      ),
+    );
     setInput({ ...input, uses });
   };
 
@@ -147,6 +222,18 @@ function AllocatorTool() {
           />
         </label>
         <label className="field">
+          <span>Volatility (Knightian uncertainty)</span>
+          <input type="number" step="0.05" value={input.volatility ?? 0} onChange={(event) => setInput({ ...input, volatility: asNumber(event.target.value) })} />
+        </label>
+        <label className="field">
+          <span>Uncertainty sensitivity mu</span>
+          <input type="number" step="0.05" value={input.uncertaintySensitivity ?? 0} onChange={(event) => setInput({ ...input, uncertaintySensitivity: asNumber(event.target.value) })} />
+        </label>
+        <label className="field">
+          <span>Innovation sleeve share 0-1</span>
+          <input type="number" step="0.05" value={input.innovationSleeveShare ?? 0} onChange={(event) => setInput({ ...input, innovationSleeveShare: asNumber(event.target.value) })} />
+        </label>
+        <label className="field">
           <span>Available capital USD</span>
           <input
             type="number"
@@ -156,12 +243,14 @@ function AllocatorTool() {
         </label>
         <ImportBox onLoad={importText} />
         <div className="row">
-          <button className="ghost" onClick={() => downloadJson("capital-allocation.json", result)}>
+          <button className="ghost" disabled={!result} onClick={() => result && downloadJson("capital-allocation.json", result)}>
             Download JSON
           </button>
           <button
             className="ghost"
+            disabled={!result}
             onClick={() =>
+              result &&
               downloadMarkdown(
                 "capital-allocation.md",
                 [`# Capital allocation plan`, "", ...result.summary.map((line) => `- ${line}`), "", ...result.ranked.map((item) => `## ${item.name}\n- Decision: ${item.decision}\n- Score: ${item.score}\n- Allocated: ${item.allocatedUsd}\n${item.justification.map((line) => `- ${line}`).join("\n")}`)].join("\n"),
@@ -170,12 +259,14 @@ function AllocatorTool() {
           >
             Download Markdown
           </button>
-          <button className="primary" onClick={() => setScenarioB(result)}>
+          <button className="primary" disabled={!result} onClick={() => result && setScenarioB(result)}>
             Pin as scenario A/B baseline
           </button>
         </div>
       </div>
       <div className="stack">
+        {allocationError && <p className="error small">{allocationError}</p>}
+        {result && (
         <div className="card">
           <h3>Ranked scores</h3>
           <BarChart
@@ -187,7 +278,8 @@ function AllocatorTool() {
           />
           <pre className="report">{result.ranked.map((item) => `${item.decision.toUpperCase()}  ${item.name}  alloc=${item.allocatedUsd}  score=${item.score}`).join("\n")}</pre>
         </div>
-        {scenarioB && (
+        )}
+        {scenarioB && result && (
           <div className="compare">
             <div className="card">
               <h3>Scenario A (pinned)</h3>
@@ -204,21 +296,35 @@ function AllocatorTool() {
   );
 }
 
-function SavingsTool() {
-  const [preset, setPreset] = useState("illustrative-sp500-consumer-retailer");
-  const [input, setInput] = useState<SavingsInput>(SAVINGS_PRESETS[preset]!);
+function SavingsTool({ seed }: { seed: SavingsInput | null }) {
+  const [preset, setPreset] = useState(seed ? "" : "illustrative-sp500-consumer-retailer");
+  const [input, setInput] = useState<SavingsInput>(seed ?? SAVINGS_PRESETS["illustrative-sp500-consumer-retailer"]!);
   const [pinned, setPinned] = useState<ReturnType<typeof simulateSavings> | null>(null);
-  const result = useMemo(() => simulateSavings(input), [input]);
+  const result = useMemo(() => {
+    try {
+      return simulateSavings(input);
+    } catch {
+      return null;
+    }
+  }, [input]);
+  const savingsError = useMemo(() => {
+    try {
+      simulateSavings(input);
+      return "";
+    } catch (cause) {
+      return cause instanceof Error ? cause.message : "Savings could not be computed.";
+    }
+  }, [input]);
 
   const importText = (text: string) => {
     const trimmed = text.trim();
     if (!trimmed) return;
     if (trimmed.startsWith("{")) {
-      setInput({ ...input, ...(JSON.parse(trimmed) as Partial<SavingsInput>), illustrative: false, label: "Operator-supplied figures" });
+      setInput({ ...input, ...(parseJsonObject(trimmed) as Partial<SavingsInput>), illustrative: false, label: "Operator-supplied figures" });
       return;
     }
     const row = parseCsv(trimmed)[0];
-    if (!row) return;
+    if (!row) throw new Error("CSV needs a header row and one data row.");
     setInput({
       ...input,
       label: row.label || "Operator-supplied figures",
@@ -253,13 +359,15 @@ function SavingsTool() {
         <div className="banner">Built-in profiles are illustrative archetypes. Paste real filing figures if you have them.</div>
         <label className="field">
           <span>Archetype</span>
-          <select
+            <select
             value={preset}
             onChange={(event) => {
               setPreset(event.target.value);
-              setInput(SAVINGS_PRESETS[event.target.value]!);
+              const next = SAVINGS_PRESETS[event.target.value];
+              if (next) setInput(next);
             }}
           >
+            {preset === "" && <option value="">Operator filing extract</option>}
             {Object.entries(SAVINGS_PRESETS).map(([key, value]) => (
               <option key={key} value={key}>
                 {value.label}
@@ -277,20 +385,73 @@ function SavingsTool() {
         {field("unitsSold", "Units sold")}
         {field("currentPriceUsd", "Current price")}
         {field("sharesOutstanding", "Shares outstanding")}
+        <label className="field">
+          <span>Market structure</span>
+          <select
+            value={input.marketStructure ?? "oligopoly"}
+            onChange={(event) => setInput({ ...input, marketStructure: event.target.value as SavingsInput["marketStructure"], illustrative: false })}
+          >
+            <option value="competitive">Perfect competition</option>
+            <option value="monopolistic-competition">Monopolistic competition</option>
+            <option value="oligopoly">Tight oligopoly</option>
+            <option value="monopoly">Monopoly</option>
+          </select>
+        </label>
+        <label className="field">
+          <span>Pass-through regime</span>
+          <select
+            value={input.passThroughRegime ?? "charter-mandated"}
+            onChange={(event) => setInput({ ...input, passThroughRegime: event.target.value as SavingsInput["passThroughRegime"], illustrative: false })}
+          >
+            <option value="market-only">Market only</option>
+            <option value="charter-mandated">Charter mandated</option>
+          </select>
+        </label>
+        <label className="field">
+          <span>Charter mechanism</span>
+          <select
+            value={input.charterMechanism ?? "none"}
+            onChange={(event) => setInput({ ...input, charterMechanism: event.target.value as SavingsInput["charterMechanism"], illustrative: false })}
+          >
+            <option value="none">None</option>
+            <option value="patronage-dividend">Customer patronage dividend</option>
+            <option value="atc-ceiling">Average-cost price ceiling</option>
+            <option value="yardstick-disclosure">Yardstick overhead disclosure</option>
+          </select>
+        </label>
+        <label className="field">
+          <span>Executive equity share 0-1</span>
+          <input
+            type="number"
+            step="0.01"
+            value={input.execEquityShare ?? (input.tier === "startup" ? 0.45 : input.tier === "midmarket" ? 0.12 : 0.015)}
+            onChange={(event) => setInput({ ...input, execEquityShare: asNumber(event.target.value), illustrative: false })}
+          />
+        </label>
+        <label className="field">
+          <span>Operating cash flow</span>
+          <input
+            type="number"
+            value={input.operatingCashFlowUsd ?? 0}
+            onChange={(event) => setInput({ ...input, operatingCashFlowUsd: asNumber(event.target.value), illustrative: false })}
+          />
+        </label>
         <ImportBox onLoad={importText} />
         <div className="row">
-          <button className="ghost" onClick={() => downloadJson("savings.json", result)}>
+          <button className="ghost" disabled={!result} onClick={() => result && downloadJson("savings.json", result)}>
             Download JSON
           </button>
-          <button className="ghost" onClick={() => downloadMarkdown("savings.md", savingsToMarkdown(result))}>
+          <button className="ghost" disabled={!result} onClick={() => result && downloadMarkdown("savings.md", savingsToMarkdown(result))}>
             Download Markdown
           </button>
-          <button className="primary" onClick={() => setPinned(result)}>
+          <button className="primary" disabled={!result} onClick={() => result && setPinned(result)}>
             Pin scenario
           </button>
         </div>
       </div>
       <div className="stack">
+        {savingsError && <p className="error small">{savingsError}</p>}
+        {result && (
         <div className="card">
           <h3>{result.label}</h3>
           <SplitChart
@@ -306,9 +467,23 @@ function SavingsTool() {
               { label: "Drag", value: result.freedDragUsd / 1_000_000, color: "#4fd2ff" },
             ]}
           />
-          <pre className="report">{savingsToMarkdown(result)}</pre>
+          <pre className="report">{result ? savingsToMarkdown(result) : ""}</pre>
+          {result && (
+            <div className="stack">
+              <p className="small">Delivery: {result.delivery}. Effective pass-through {(result.effectivePassThrough * 100).toFixed(1)}%. Market ceiling {(result.marketPassThroughCeiling * 100).toFixed(0)}%.</p>
+              <p className="small">
+                Lerner reference: {result.lerner.identified ? `markup ${result.lerner.markup} × implied MC ${result.lerner.impliedMarginalCostUsd}` : "not identified"}. {result.lerner.note}
+              </p>
+              {result.trajectory.map((year) => (
+                <p className="small" key={year.year}>
+                  Year {year.year}: consumers {(year.consumerPassThrough * 100).toFixed(0)}% / owners {(year.shareholderShare * 100).toFixed(0)}%. {year.narrative}
+                </p>
+              ))}
+            </div>
+          )}
         </div>
-        {pinned && (
+        )}
+        {pinned && result && (
           <div className="compare">
             <div className="card">
               <h3>Pinned freed capital</h3>
@@ -327,7 +502,16 @@ function SavingsTool() {
 
 function ProxyTool() {
   const [input, setInput] = useState<ProxyForgeInput>(PROXY_FORGE_PRESETS["independent-chair"]!);
-  const result = useMemo(() => forgeProposal(input), [input]);
+  const [error, setError] = useState("");
+  const [result, setResult] = useState(() => forgeProposal(input));
+  useEffect(() => {
+    try {
+      setResult(forgeProposal(input));
+      setError("");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "The draft could not be built.");
+    }
+  }, [input]);
   const pct = Math.min(100, (result.wordCount / RULE_14A8_WORD_LIMIT) * 100);
 
   return (
@@ -389,7 +573,7 @@ function ProxyTool() {
         </label>
         <ImportBox
           onLoad={(text) => {
-            if (text.trim().startsWith("{")) setInput({ ...input, ...(JSON.parse(text) as Partial<ProxyForgeInput>) });
+            if (text.trim().startsWith("{")) setInput({ ...input, ...(parseJsonObject(text) as Partial<ProxyForgeInput>) });
           }}
         />
       </div>
@@ -397,17 +581,19 @@ function ProxyTool() {
         <h3>
           Live word count {result.wordCount} / {RULE_14A8_WORD_LIMIT}
         </h3>
+        {error && <p className="error small">{error}</p>}
         <div className={result.withinWordLimit ? "word-meter" : "word-meter over"}>
           <i style={{ width: `${pct}%` }} />
         </div>
         <pre className="report">{result.markdown}</pre>
         <div className="row">
-          <button className="ghost" onClick={() => downloadJson("proposal.json", result)}>
+          <button className="ghost" disabled={!result.withinWordLimit} onClick={() => downloadJson("proposal.json", result)}>
             Download JSON
           </button>
-          <button className="primary" onClick={() => downloadMarkdown("proposal.md", result.markdown)}>
+          <button className="primary" disabled={!result.withinWordLimit} onClick={() => downloadMarkdown("proposal.md", result.markdown)}>
             Download Markdown
           </button>
+          {!result.withinWordLimit && <p className="error small">Download stays off until the draft is within 500 words.</p>}
         </div>
       </div>
     </div>
@@ -444,7 +630,7 @@ function RouterTool({ raciOnly }: { raciOnly: boolean }) {
         </label>
         <ImportBox
           onLoad={(text) => {
-            const parsed = JSON.parse(text) as { metrics?: MetricReading[]; spend?: SpendRequest[] };
+            const parsed = parseJsonObject(text) as { metrics?: MetricReading[]; spend?: SpendRequest[] };
             if (parsed.metrics) setMetrics(parsed.metrics);
             if (parsed.spend) setSpend(parsed.spend);
           }}
@@ -496,7 +682,16 @@ function MaTool() {
   const [preset, setPreset] = useState("empire-adjacent-banner");
   const [input, setInput] = useState<DealInput>(MA_SCORER_PRESETS[preset]!);
   const [pinned, setPinned] = useState<ReturnType<typeof scoreDeal> | null>(null);
-  const result = useMemo(() => scoreDeal(input), [input]);
+  const [error, setError] = useState("");
+  const [result, setResult] = useState(() => scoreDeal(input));
+  useEffect(() => {
+    try {
+      setResult(scoreDeal(input));
+      setError("");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "The scorer could not run.");
+    }
+  }, [input]);
 
   return (
     <div className="workbench-grid">
@@ -549,7 +744,7 @@ function MaTool() {
         </label>
         <ImportBox
           onLoad={(text) => {
-            if (text.trim().startsWith("{")) setInput({ ...input, ...(JSON.parse(text) as Partial<DealInput>) });
+            if (text.trim().startsWith("{")) setInput({ ...input, ...(parseJsonObject(text) as Partial<DealInput>) });
           }}
         />
         <div className="row">
@@ -569,6 +764,7 @@ function MaTool() {
           <h3>
             {result.verdict} · {result.riskScore}
           </h3>
+          {error && <p className="error small">{error}</p>}
           <BarChart items={result.components.map((item) => ({ label: item.label, value: item.points, color: "#ffb020" }))} />
           <pre className="report">{result.memo}</pre>
         </div>
@@ -595,11 +791,21 @@ function MaTool() {
 
 function LedgerTool() {
   const [input, setInput] = useState<LedgerInput>(LEDGER_PRESETS["illustrative-quarter"]!);
-  const result = useMemo(() => synthesizeLedger(input), [input]);
+  const [error, setError] = useState("");
+  const [result, setResult] = useState(() => synthesizeLedger(input));
+  useEffect(() => {
+    try {
+      setResult(synthesizeLedger(input));
+      setError("");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "The ledger could not be built.");
+    }
+  }, [input]);
   return (
     <div className="workbench-grid">
       <div className="card stack">
         <h3>Transparent ledger</h3>
+        {error && <p className="error small">{error}</p>}
         <div className="banner">Illustrative quarter. Not a filing extract.</div>
         {(
           [
@@ -622,7 +828,7 @@ function LedgerTool() {
         ))}
         <ImportBox
           onLoad={(text) => {
-            if (text.trim().startsWith("{")) setInput({ ...input, ...(JSON.parse(text) as Partial<LedgerInput>) });
+            if (text.trim().startsWith("{")) setInput({ ...input, ...(parseJsonObject(text) as Partial<LedgerInput>) });
           }}
         />
       </div>
@@ -645,11 +851,21 @@ function LedgerTool() {
 
 function PayCapTool() {
   const [input, setInput] = useState<PayCapInput>(PAY_CAP_PRESETS["illustrative-bloated"]!);
-  const result = useMemo(() => evaluatePayCap(input), [input]);
+  const [error, setError] = useState("");
+  const [result, setResult] = useState(() => evaluatePayCap(input));
+  useEffect(() => {
+    try {
+      setResult(evaluatePayCap(input));
+      setError("");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "The pay-cap ruleset could not run.");
+    }
+  }, [input]);
   return (
     <div className="workbench-grid">
       <div className="card stack">
         <h3>Audit and pay-cap ruleset</h3>
+        {error && <p className="error small">{error}</p>}
         <label className="field">
           <span>Preset</span>
           <select
@@ -681,10 +897,10 @@ function PayCapTool() {
         </label>
         <ImportBox
           onLoad={(text) => {
-            if (text.trim().startsWith("{")) setInput({ ...input, ...(JSON.parse(text) as Partial<PayCapInput>) });
+            if (text.trim().startsWith("{")) setInput({ ...input, ...(parseJsonObject(text) as Partial<PayCapInput>) });
             else {
               const row = parseCsv(text)[0];
-              if (!row) return;
+              if (!row) throw new Error("CSV needs a header row and one data row.");
               setInput({
                 ...input,
                 ceoTotalCompUsd: asNumber(row.ceoTotalCompUsd, input.ceoTotalCompUsd),

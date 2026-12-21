@@ -1,5 +1,18 @@
-import { clamp, round } from "./math";
+import { assertFinite, assertMoney, clamp, round } from "./math";
 import type { CompanyTier } from "../types";
+import { DEFAULT_AGENCY_PHI, TIER_EXEC_EQUITY, agencyOverheadDrag } from "./agency-drag";
+import {
+  lernerBenchmark,
+  marketPassThroughCeiling,
+  transitionTrajectory,
+  type CharterMechanism,
+  type LernerBenchmark,
+  type MarketStructure,
+  type PassThroughRegime,
+  type TrajectoryYear,
+} from "./market-structure";
+
+export type { CharterMechanism, MarketStructure, PassThroughRegime };
 
 export interface SavingsInput {
   label: string;
@@ -19,6 +32,12 @@ export interface SavingsInput {
   unitsSold: number;
   currentPriceUsd: number;
   sharesOutstanding: number;
+  marketStructure?: MarketStructure;
+  passThroughRegime?: PassThroughRegime;
+  charterMechanism?: CharterMechanism;
+  execEquityShare?: number;
+  agencyPhi?: number;
+  operatingCashFlowUsd?: number;
 }
 
 export interface SavingsResult {
@@ -38,48 +57,157 @@ export interface SavingsResult {
   volumeChangePct: number;
   projectedUnits: number;
   directConsumerSavingsUsd: number;
+  undeliverableConsumerUsd: number;
   fcfLiftUsd: number;
   dividendPerShareUsd: number;
+  marketStructure: MarketStructure;
+  passThroughRegime: PassThroughRegime;
+  charterMechanism: CharterMechanism;
+  marketPassThroughCeiling: number;
+  effectivePassThrough: number;
+  delivery: "price" | "rebate";
+  rebatePerUnitUsd: number;
+  agencyCostUsd: number;
+  freedAgencyUsd: number;
+  execEquityShare: number;
+  lerner: LernerBenchmark;
+  trajectory: TrajectoryYear[];
   notes: string[];
 }
 
 export function simulateSavings(input: SavingsInput): SavingsResult {
-  if (input.unitsSold <= 0) throw new Error("Units sold must be positive.");
-  if (input.currentPriceUsd <= 0) throw new Error("Current price must be positive.");
-  if (input.sharesOutstanding <= 0) throw new Error("Shares outstanding must be positive.");
-  if (input.revenueUsd < 0) throw new Error("Revenue cannot be negative.");
+  assertMoney(input.unitsSold, "Units sold", false);
+  assertMoney(input.currentPriceUsd, "Current price", false);
+  assertMoney(input.sharesOutstanding, "Shares outstanding", false);
+  assertMoney(input.revenueUsd, "Revenue");
+  assertMoney(input.ceoTotalCompUsd, "CEO total compensation");
+  assertMoney(input.otherNamedExecutiveCompUsd, "Other named-executive compensation");
+  assertMoney(input.perksUsd, "Perks");
+  assertMoney(input.consultingUsd, "Consulting");
+  assertMoney(input.decisionDragUsd, "Decision-drag cost");
+  assertFinite(input.priceElasticity, "Price elasticity");
+  assertFinite(input.redundancyRate, "Redundancy rate");
+  assertFinite(input.consultingReplaceRate, "Consulting replace rate");
+  assertFinite(input.dragReplaceRate, "Drag replace rate");
+  assertFinite(input.consumerPassThrough, "Consumer pass-through");
 
   const redundancyRate = clamp(input.redundancyRate, 0, 1);
   const consultingReplaceRate = clamp(input.consultingReplaceRate, 0, 1);
   const dragReplaceRate = clamp(input.dragReplaceRate, 0, 1);
   const consumerPassThrough = clamp(input.consumerPassThrough, 0, 1);
 
-  const executiveOverheadUsd =
-    input.ceoTotalCompUsd + input.otherNamedExecutiveCompUsd + input.perksUsd;
+  const executiveOverheadUsd = input.ceoTotalCompUsd + input.otherNamedExecutiveCompUsd + input.perksUsd;
   const freedExecutiveUsd = executiveOverheadUsd * redundancyRate;
   const freedConsultingUsd = input.consultingUsd * consultingReplaceRate;
   const freedDragUsd = input.decisionDragUsd * dragReplaceRate;
-  const totalFreedUsd = freedExecutiveUsd + freedConsultingUsd + freedDragUsd;
+  const equity = input.execEquityShare ?? TIER_EXEC_EQUITY[input.tier];
+  const agency = agencyOverheadDrag({
+    phi: input.agencyPhi ?? DEFAULT_AGENCY_PHI,
+    execEquityShare: equity,
+    operatingCashFlowUsd: input.operatingCashFlowUsd ?? 0,
+  });
+  const freedAgencyUsd = agency.agencyCostUsd * redundancyRate;
+  const totalFreedUsd = freedExecutiveUsd + freedConsultingUsd + freedDragUsd + freedAgencyUsd;
 
-  const consumerPoolUsd = totalFreedUsd * consumerPassThrough;
+  const marketStructure = input.marketStructure ?? "oligopoly";
+  const passThroughRegime = input.passThroughRegime ?? "charter-mandated";
+  const charterMechanism = input.charterMechanism ?? "none";
+  if (!["competitive", "monopolistic-competition", "oligopoly", "monopoly"].includes(marketStructure)) {
+    throw new Error(`Unknown market structure: ${marketStructure}`);
+  }
+  if (!["market-only", "charter-mandated"].includes(passThroughRegime)) {
+    throw new Error(`Unknown pass-through regime: ${passThroughRegime}`);
+  }
+  if (!["none", "patronage-dividend", "atc-ceiling", "yardstick-disclosure"].includes(charterMechanism)) {
+    throw new Error(`Unknown charter mechanism: ${charterMechanism}`);
+  }
+  const ceiling = marketPassThroughCeiling(marketStructure, input.priceElasticity);
+  const lerner = lernerBenchmark(input.currentPriceUsd, input.priceElasticity);
+  const marginalCost = lerner.impliedMarginalCostUsd ?? input.currentPriceUsd * 0.7;
+  let consumerPoolUsd = 0;
+  let delivery: "price" | "rebate" = "price";
+  let forcedPrice: number | null = null;
+  let mechanismNote = "";
+
+  if (charterMechanism === "patronage-dividend") {
+    consumerPoolUsd = freedExecutiveUsd;
+    delivery = "rebate";
+    forcedPrice = input.currentPriceUsd;
+    mechanismNote =
+      "Customer patronage dividend remits fixed executive-overhead savings as a year-end rebate. The list price stays on the MR = MC clearing.";
+  } else if (charterMechanism === "atc-ceiling") {
+    const fixedAfter = Math.max(0, executiveOverheadUsd - freedExecutiveUsd) / input.unitsSold;
+    const averageCost = marginalCost + fixedAfter;
+    const ceilingPrice = Math.max(marginalCost, averageCost);
+    forcedPrice = Math.min(input.currentPriceUsd, ceilingPrice);
+    consumerPoolUsd = (input.currentPriceUsd - forcedPrice) * input.unitsSold;
+    mechanismNote = lerner.identified
+      ? "Average-cost ceiling sets price at the new ATC, which falls by the fixed overhead removed. Price stays at or above marginal cost, so the ceiling does not create a shortage or leave the remaining fixed cost unrecovered when it binds."
+      : "Elasticity does not identify marginal cost. The ceiling uses an illustrative variable-cost share of 70% of the current price. It is labeled as such and is not a measured cost.";
+  } else if (charterMechanism === "yardstick-disclosure") {
+    const gap = freedExecutiveUsd / input.unitsSold;
+    const room = Math.max(0, input.currentPriceUsd - marginalCost);
+    const cut = Math.min(gap, room);
+    forcedPrice = input.currentPriceUsd - cut;
+    consumerPoolUsd = cut * input.unitsSold;
+    mechanismNote =
+      "Yardstick disclosure publishes per-unit executive overhead. The illustrated Bertrand response matches the disclosed gap and stops at marginal cost.";
+  } else if (passThroughRegime === "market-only") {
+    consumerPoolUsd = totalFreedUsd * ceiling;
+    mechanismNote =
+      ceiling === 0
+        ? "Market-only pass-through is zero in a monopoly or tight oligopoly. A fixed-cost cut does not move MR = MC. Consumer relief requires a charter rule."
+        : "Market-only pass-through is capped by market structure. Competitive long-run entry can carry a fixed-cost cut through to price; monopolistic competition keeps a residual markup.";
+  } else {
+    consumerPoolUsd = totalFreedUsd * consumerPassThrough;
+    mechanismNote = "Charter-mandated split commits the selected share of net savings to price relief or a customer rebate.";
+  }
+
+  consumerPoolUsd = Math.min(totalFreedUsd, Math.max(0, consumerPoolUsd));
   const shareholderPoolUsd = totalFreedUsd - consumerPoolUsd;
-  const priceCutPerUnitUsd = consumerPoolUsd / input.unitsSold;
-  const newPriceUsd = Math.max(0, input.currentPriceUsd - priceCutPerUnitUsd);
+  const uncappedCut = delivery === "rebate" ? 0 : consumerPoolUsd / input.unitsSold;
+  const priceCutPerUnitUsd =
+    forcedPrice === null ? Math.min(uncappedCut, input.currentPriceUsd) : input.currentPriceUsd - forcedPrice;
+  const undeliverableConsumerUsd =
+    delivery === "rebate" ? 0 : Math.max(0, consumerPoolUsd - priceCutPerUnitUsd * input.unitsSold);
+  const newPriceUsd = input.currentPriceUsd - priceCutPerUnitUsd;
   const priceChangePct = ((newPriceUsd - input.currentPriceUsd) / input.currentPriceUsd) * 100;
-  const volumeChangePct = input.priceElasticity * priceChangePct;
-  const projectedUnits = input.unitsSold * (1 + volumeChangePct / 100);
-  const directConsumerSavingsUsd = priceCutPerUnitUsd * input.unitsSold;
+  const volumeChangePct = delivery === "rebate" ? 0 : input.priceElasticity * priceChangePct;
+  const projectedUnits = Math.max(0, input.unitsSold * (1 + volumeChangePct / 100));
+  const directConsumerSavingsUsd = delivery === "rebate" ? consumerPoolUsd : priceCutPerUnitUsd * input.unitsSold;
+  const rebatePerUnitUsd = delivery === "rebate" ? consumerPoolUsd / input.unitsSold : 0;
   const dividendPerShareUsd = shareholderPoolUsd / input.sharesOutstanding;
+  const trajectory = transitionTrajectory(
+    marketStructure,
+    passThroughRegime,
+    charterMechanism,
+    totalFreedUsd === 0 ? 0 : consumerPoolUsd / totalFreedUsd,
+  );
 
   const notes = [
     input.illustrative
       ? `${input.label} is an illustrative archetype, not a real-company extract.`
       : `${input.label} uses figures supplied by the operator.`,
-    "Freed capital equals replaced executive overhead, consulting layers, and decision-drag cost.",
-    "Consumer pass-through is split from shareholder FCF using the operator-selected ratio.",
-    "Volume response uses a constant-elasticity approximation and is not a demand forecast.",
+    "Freed capital equals replaced executive overhead, consulting layers, decision-drag cost, and the recoverable share of Smithian agency drag.",
+    mechanismNote,
+    agency.note,
+    "Volume response uses a constant-elasticity approximation and is floored at zero units. A patronage rebate does not move the list price, so it does not move volume.",
+    "A list-price cut cannot exceed the current price. Any consumer pool above that is undeliverable rather than pushed onto owners.",
     "This model is educational. It is not investment, tax, or legal advice.",
   ];
+  if (input.revenueUsd > 0) {
+    const implied = input.currentPriceUsd * input.unitsSold;
+    if (Math.abs(implied - input.revenueUsd) / input.revenueUsd > 0.25) {
+      notes.push(
+        `Price times units (${round(implied, 0)} USD) differs from stated revenue by more than 25%. The price cut uses price and units.`,
+      );
+    }
+  }
+  if (undeliverableConsumerUsd > 0) {
+    notes.push(
+      `${round(undeliverableConsumerUsd, 0)} USD of the consumer pool cannot be delivered because the price would fall below zero.`,
+    );
+  }
 
   return {
     label: input.label,
@@ -98,8 +226,21 @@ export function simulateSavings(input: SavingsInput): SavingsResult {
     volumeChangePct: round(volumeChangePct, 3),
     projectedUnits: round(projectedUnits, 2),
     directConsumerSavingsUsd: round(directConsumerSavingsUsd, 2),
+    undeliverableConsumerUsd: round(undeliverableConsumerUsd, 2),
     fcfLiftUsd: round(shareholderPoolUsd, 2),
     dividendPerShareUsd: round(dividendPerShareUsd, 4),
+    marketStructure,
+    passThroughRegime,
+    charterMechanism,
+    marketPassThroughCeiling: round(ceiling, 4),
+    effectivePassThrough: totalFreedUsd === 0 ? 0 : round(consumerPoolUsd / totalFreedUsd, 4),
+    delivery,
+    rebatePerUnitUsd: round(rebatePerUnitUsd, 4),
+    agencyCostUsd: agency.agencyCostUsd,
+    freedAgencyUsd: round(freedAgencyUsd, 2),
+    execEquityShare: equity,
+    lerner,
+    trajectory,
     notes,
   };
 }
@@ -180,6 +321,19 @@ export function savingsToMarkdown(result: SavingsResult): string {
     `- New price: $${result.newPriceUsd} (${result.priceChangePct}%)`,
     `- Volume change: ${result.volumeChangePct}%`,
     `- Dividend / share equivalent: $${result.dividendPerShareUsd}`,
+    `- Market structure: ${result.marketStructure}`,
+    `- Pass-through regime: ${result.passThroughRegime}`,
+    `- Charter mechanism: ${result.charterMechanism}`,
+    `- Market ceiling: ${result.marketPassThroughCeiling}`,
+    `- Agency drag: $${result.agencyCostUsd.toLocaleString()} at executive equity ${(result.execEquityShare * 100).toFixed(1)}%`,
+    "",
+    "## 1 / 5 / 10 year trajectory",
+    "",
+    ...result.trajectory.map((year) => `- Year ${year.year}: consumer ${(year.consumerPassThrough * 100).toFixed(1)}%. ${year.narrative}`),
+    "",
+    "## Lerner reference",
+    "",
+    result.lerner.note,
     "",
     "## Notes",
     ...result.notes.map((note) => `- ${note}`),

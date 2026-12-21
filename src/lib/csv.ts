@@ -59,7 +59,11 @@ export function toCsv(rows: Record<string, string | number | boolean | null>[]):
 }
 
 export function parseJsonObject(text: string): unknown {
-  return JSON.parse(text) as unknown;
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    throw new Error("That paste is not valid JSON.");
+  }
 }
 
 export function asNumber(value: unknown, fallback = 0): number {

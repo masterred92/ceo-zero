@@ -11,8 +11,11 @@ import {
 } from "./graph/simulation";
 import { applyCustomDuties, nextCustomDutyId, type CustomDutyRecord } from "./graph/custom-nodes";
 import { shortestPath, type PathResult } from "./graph/pathfinder";
+import { isEditableTarget } from "./graph/shortcuts";
 import { decodeSandboxHash, DEFAULT_HUD, encodeSandboxHash, type HudTuning } from "./graph/url-state";
 import { buildShockReplay, type ShockId, type ShockReplay } from "./engines/shock-simulator";
+import { buildBlueprint } from "./engines/blueprint";
+import { TIER_EXEC_EQUITY } from "./engines/agency-drag";
 import { formatUsd } from "./engines/math";
 import { downloadJson, downloadText } from "./lib/download";
 import { useAnimatedNumber } from "./hooks/useAnimatedNumber";
@@ -97,21 +100,24 @@ export function App() {
   useEffect(() => {
     if (!playing || !replay) return;
     const timer = window.setInterval(() => {
-      setStepIndex((current) => {
-        if (current >= replay.steps.length - 1) {
-          setPlaying(false);
-          return current;
-        }
-        return current + 1;
-      });
+      setStepIndex((current) => (current >= replay.steps.length - 1 ? current : current + 1));
     }, 1800);
     return () => window.clearInterval(timer);
   }, [playing, replay]);
 
   useEffect(() => {
+    if (!replay) return;
+    if (stepIndex >= replay.steps.length - 1) setPlaying(false);
+  }, [replay, stepIndex]);
+
+  useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
-      const typing = target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT");
+      const typing = isEditableTarget(target?.tagName, Boolean(target?.isContentEditable));
+      if (typing) {
+        if (event.key === "Escape") target?.blur();
+        return;
+      }
       if (event.key === "?" || (event.key === "/" && event.shiftKey)) {
         event.preventDefault();
         setShortcutsOpen(true);
@@ -128,10 +134,8 @@ export function App() {
         setShockOpen(false);
         setReplay(null);
         setPlaying(false);
-        if (target && "blur" in target) target.blur();
         return;
       }
-      if (typing) return;
       if (event.key === "/") {
         event.preventDefault();
         searchRef.current?.focus();
@@ -150,16 +154,50 @@ export function App() {
   }, [selectedId]);
 
   const completePath = (endId: string) => {
-    const start = pathStart ?? selectedId;
-    if (!start) {
+    if (!pathStart) {
       setPathStart(endId);
       setSelectedId(endId);
+      setPath(null);
       return;
     }
-    setPath(shortestPath(graph, start, endId));
+    setPath(shortestPath(graph, pathStart, endId));
     setPathStart(null);
     setSelectedId(endId);
   };
+
+  const blueprint = () =>
+    buildBlueprint({
+      tier,
+      hud,
+      counters,
+      companyName: "Operator company",
+      proponentName: "Illustrative shareholder",
+      replaced: graph.nodes
+        .filter((node) => replaced[node.id])
+        .map((node) => ({
+          id: node.id,
+          label: node.label,
+          layer: node.layer,
+          tags: node.tags,
+          tool: node.workbenchToolId,
+          guardrail: node.fiduciaryGuardrail,
+          legalPath: node.legalPath,
+        })),
+      remainingDuties: graph.nodes
+        .filter((node) => node.layer === "duty" && !replaced[node.id])
+        .map((node) => ({
+          id: node.id,
+          label: node.label,
+          layer: node.layer,
+          tags: node.tags,
+          tool: node.workbenchToolId,
+          guardrail: node.fiduciaryGuardrail,
+          legalPath: node.legalPath,
+        })),
+      software: graph.nodes
+        .filter((node) => node.layer === "software" && graph.nodes.some((duty) => replaced[duty.id] && duty.replacementModuleId === node.id))
+        .map((node) => ({ id: node.id, label: node.label })),
+    });
 
   return (
     <div className="app">
@@ -203,7 +241,14 @@ export function App() {
           Workbench
         </button>
         {(Object.keys(TIER_LABELS) as TierFilter[]).map((key) => (
-          <button key={key} className={tier === key ? "chip active" : "chip"} onClick={() => setTier(key)}>
+          <button
+            key={key}
+            className={tier === key ? "chip active" : "chip"}
+            onClick={() => {
+              setTier(key);
+              if (key !== "all") setHud((current) => ({ ...current, execEquityShare: TIER_EXEC_EQUITY[key] }));
+            }}
+          >
             {TIER_LABELS[key]}
           </button>
         ))}
@@ -297,11 +342,43 @@ export function App() {
                   void navigator.clipboard.writeText(window.location.href);
                   setShareNote("Share URL copied.");
                 }}
+                onRestore={(id) => {
+                  const snap = snapshots.find((item) => item.id === id);
+                  if (!snap) return;
+                  setReplaced(replacedFromList(snap.replaced));
+                }}
               />
               <h3>Export</h3>
               <div className="stack">
                 <button className="ghost" onClick={() => setExportNonce((value) => value + 1)}>
                   Export SVG
+                </button>
+                <button
+                  className="ghost"
+                  onClick={() => {
+                    const packet = blueprint();
+                    downloadText("ceo-zero-blueprint.md", packet.markdown, "text/markdown");
+                  }}
+                >
+                  Blueprint Markdown
+                </button>
+                <button
+                  className="ghost"
+                  onClick={() => {
+                    const packet = blueprint();
+                    downloadText("ceo-zero-blueprint.html", packet.html, "text/html");
+                  }}
+                >
+                  Blueprint HTML
+                </button>
+                <button
+                  className="ghost"
+                  onClick={() => {
+                    const packet = blueprint();
+                    downloadText("ceo-zero-blueprint.json", packet.json, "application/json");
+                  }}
+                >
+                  Blueprint JSON
                 </button>
                 <button
                   className="ghost"
@@ -322,8 +399,7 @@ export function App() {
                 </button>
               </div>
               <p className="muted small" style={{ marginTop: 16 }}>
-                Drag a node to pin it. Double-click a duty or C-suite node to toggle redundant. Shift-click two nodes to
-                trace a path. Counters use illustrative sandbox controls, not real-company filings.
+                Drag a node to pin it. Alt-click or use the inspector to unpin one node. Double-click a duty or C-suite node to toggle redundant. With Make Redundant on, a single click toggles it. Shift-click a start node, then the destination, to trace a path. Counters use illustrative sandbox controls, not real-company filings.
               </p>
               <p className="muted small">Severed capture edges: {counters.severedCaptureEdges}</p>
             </aside>
@@ -348,6 +424,7 @@ export function App() {
                 relayoutNonce={relayoutNonce}
                 cameraResetNonce={cameraResetNonce}
                 focusNodeId={null}
+                replaceOnClick={makeRedundant}
                 onSelect={(id) => {
                   if (pathStart && id) completePath(id);
                   else setSelectedId(id);
@@ -355,6 +432,7 @@ export function App() {
                 onHover={setHoverId}
                 onToggleReplace={toggleReplace}
                 onPin={(id) => setPinnedIds((current) => (current.includes(id) ? current : [...current, id]))}
+                onUnpin={(id) => setPinnedIds((current) => current.filter((item) => item !== id))}
                 onPathPick={completePath}
                 exportNonce={exportNonce}
                 onExportedSvg={(svg) => downloadText("ceo-zero-spiderweb.svg", svg, "image/svg+xml")}
@@ -388,9 +466,10 @@ export function App() {
                 }}
                 onPlay={() => setPlaying(true)}
                 onPause={() => setPlaying(false)}
-                onStep={() =>
-                  setStepIndex((current) => (replay ? Math.min(replay.steps.length - 1, current + 1) : 0))
-                }
+                onStep={() => {
+                  setPlaying(false);
+                  setStepIndex((current) => (replay ? Math.min(replay.steps.length - 1, current + 1) : 0));
+                }}
                 onReset={() => {
                   setStepIndex(0);
                   setPlaying(false);
@@ -403,9 +482,12 @@ export function App() {
               node={selected}
               tier={tier}
               replaced={Boolean(selectedId && replaced[selectedId])}
-              pathHops={path?.hops ?? []}
+              pathHops={path?.found ? path.hops : []}
+              pathNote={pathStart ? "Shift-click or click the destination node." : path?.note ?? ""}
               tracing={Boolean(pathStart)}
+              pinned={Boolean(selectedId && pinnedIds.includes(selectedId))}
               onToggleReplace={() => selectedId && toggleReplace(selectedId)}
+              onUnpin={() => selectedId && setPinnedIds((current) => current.filter((id) => id !== selectedId))}
               onOpenTool={(next) => {
                 setTool(next);
                 setView("workbench");
@@ -426,7 +508,7 @@ export function App() {
         />
       )}
 
-      {view === "workbench" && <Workbench tool={tool} onTool={setTool} />}
+      {view === "workbench" && <Workbench tool={tool} onTool={setTool} graph={graph} replaced={replaced} tier={tier} hud={hud} />}
       {shortcutsOpen && <ShortcutOverlay onClose={() => setShortcutsOpen(false)} />}
       {customOpen && (
         <CustomDutyModal

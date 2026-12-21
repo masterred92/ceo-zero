@@ -7,7 +7,8 @@ export type ProposalTemplateId =
   | "pay-cap"
   | "capital-allocation-disclosure"
   | "golden-parachute-elimination"
-  | "board-interlock-ban";
+  | "board-interlock-ban"
+  | "patronage-yardstick";
 
 export interface ProxyForgeInput {
   templateId: ProposalTemplateId;
@@ -80,6 +81,15 @@ const TEMPLATE_META: Record<
     bylaw: () =>
       `Independence bylaw: A director shall not serve on the compensation committee while an interlocking employment or board relationship exists with a Company executive, including a three-year lookback.`,
   },
+  "patronage-yardstick": {
+    title: "Patronage Rebate and Overhead Yardstick",
+    resolved: (input) =>
+      `RESOLVED: Shareholders of ${input.companyName} request a policy that executive-overhead savings below a disclosed baseline be returned to customers as a year-end patronage rebate, and that per-unit executive overhead be published annually as a yardstick.`,
+    support: (input) =>
+      `Fixed overhead does not enter the marginal condition that clears price and quantity. In a concentrated market a cut can raise owner cash flow and leave the shelf price unchanged. A patronage rebate remits the measured saving without moving the list price or pricing below marginal cost. A published per-unit yardstick lets buyers and rivals see bloat. ${input.proponentName} requests disclosure and a rebate rule, not day-to-day price management.`,
+    bylaw: (input) =>
+      `Bylaw for ${input.companyName}: The Corporation shall measure executive overhead against a disclosed baseline. Savings below that baseline shall be paid to customers as a year-end patronage rebate. The Corporation shall publish per-unit executive overhead each year. The rebate shall not require a price below marginal cost. An optional average-cost ceiling may be adopted by the Board so that a lower fixed overhead lowers the ceiling while remaining fixed costs stay recovered.`,
+  },
 };
 
 export function forgeProposal(input: ProxyForgeInput): ProxyForgeResult {
@@ -92,16 +102,17 @@ export function forgeProposal(input: ProxyForgeInput): ProxyForgeResult {
   const resolved = meta.resolved(input);
   const extra = input.extraSupport?.trim();
   const supportingStatement = extra ? `${meta.support(input)} ${extra}` : meta.support(input);
-  const proposalText = `${meta.title}\n\n${resolved}\n\nSupporting statement:\n${supportingStatement}`;
+  const proposalText = `${resolved}\n\n${supportingStatement}`;
   const count = wordCount(proposalText);
   const withinWordLimit = count <= RULE_14A8_WORD_LIMIT;
   const bylawAmendment = input.includeBylaw ? meta.bylaw(input) : null;
 
   const complianceNotes = [
-    `Word count ${count} / ${RULE_14A8_WORD_LIMIT} under the common Rule 14a-8 supporting-statement practice.`,
+    `Word count ${count} / ${RULE_14A8_WORD_LIMIT}. The count covers the resolved clause and supporting statement only.`,
+    "Staff practice for Rule 14a-8 excludes the proposal title and the proponent caption. Hyphenated compounds count as one word. Words inside the statement, including a name used in a sentence, still count.",
     withinWordLimit
-      ? "Draft is within the 500-word ceiling used by this forge."
-      : "Draft exceeds 500 words. Shorten the supporting statement before any filing use.",
+      ? "Draft is within the 500-word ceiling. Download is allowed."
+      : "Draft exceeds 500 words. Shorten the supporting statement. This forge blocks filing-ready download until the draft is within the ceiling.",
     "This draft is an educational template, not legal advice, and not a filing.",
     "Eligibility, ownership, timing, and no-action practice must be confirmed against current SEC rules and company bylaws.",
     "Rule 14a-8 proposals are typically precatory unless state law and the charter allow a binding bylaw amendment.",
@@ -169,8 +180,8 @@ export const PROXY_FORGE_PRESETS: Record<string, ProxyForgeInput> = {
     proponentName: "Illustrative Shareholder",
     includeBylaw: true,
   },
-  "board-interlock-ban": {
-    templateId: "board-interlock-ban",
+  "patronage-yardstick": {
+    templateId: "patronage-yardstick",
     companyName: "Illustrative Public Company",
     proponentName: "Illustrative Shareholder",
     includeBylaw: true,

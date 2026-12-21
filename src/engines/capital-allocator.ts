@@ -1,4 +1,4 @@
-import { clamp, npv, paybackYears, round } from "./math";
+import { assertFinite, assertMoney, clamp, npv, paybackYears, round } from "./math";
 
 export type CapitalUseCategory =
   | "rd"
@@ -20,6 +20,7 @@ export interface CapitalUse {
   organicAlternativeNpvUsd?: number;
   ceoCompLinked?: boolean;
   strategicNote?: string;
+  strategicInnovation?: boolean;
 }
 
 export interface AllocatorInput {
@@ -27,6 +28,9 @@ export interface AllocatorInput {
   availableCapitalUsd: number;
   minCashReserveUsd?: number;
   uses: CapitalUse[];
+  volatility?: number;
+  uncertaintySensitivity?: number;
+  innovationSleeveShare?: number;
 }
 
 export type AllocationDecision = "fund" | "partial" | "defer" | "reject";
@@ -46,6 +50,8 @@ export interface ScoredCapitalUse {
   consumerBonus: number;
   adjustedNpvUsd: number;
   score: number;
+  uncertaintyDiscount: number;
+  strategicInnovation: boolean;
   allocatedUsd: number;
   decision: AllocationDecision;
   justification: string[];
@@ -57,6 +63,8 @@ export interface AllocationPlan {
   deployableCapitalUsd: number;
   allocatedUsd: number;
   residualUsd: number;
+  uncertaintyDiscount: number;
+  innovationSleeveUsd: number;
   ranked: ScoredCapitalUse[];
   summary: string[];
 }
@@ -71,6 +79,17 @@ const BASE_RATE_HAIRCUT: Record<CapitalUseCategory, number> = {
   ma: 0.42,
   maintenance: 0.05,
 };
+
+export const CAPITAL_USE_CATEGORIES = [
+  "rd",
+  "capacity",
+  "debt_paydown",
+  "consumer_price_cut",
+  "dividend",
+  "buyback",
+  "ma",
+  "maintenance",
+] as const satisfies readonly CapitalUseCategory[];
 
 const CATEGORY_LABEL: Record<CapitalUseCategory, string> = {
   rd: "R&D",
@@ -93,14 +112,43 @@ function estimateRoic(use: CapitalUse): number {
   return averageCash / investedCapital(use);
 }
 
-export function scoreCapitalUse(use: CapitalUse, wacc: number): Omit<ScoredCapitalUse, "allocatedUsd" | "decision"> {
+function assertUse(use: CapitalUse): void {
+  if (!use.id.trim() || !use.name.trim()) throw new Error("Each capital use needs an id and a name.");
+  if (!CAPITAL_USE_CATEGORIES.includes(use.category)) {
+    throw new Error(`Unknown capital use category "${String(use.category)}".`);
+  }
+  assertMoney(use.investmentUsd, `${use.name} investment`);
+  assertFinite(use.riskScore, `${use.name} risk score`);
+  if (!use.annualCashFlows.every((flow) => Number.isFinite(flow))) {
+    throw new Error(`${use.name} cash flows must be finite.`);
+  }
+  if (use.organicAlternativeNpvUsd !== undefined) {
+    assertFinite(use.organicAlternativeNpvUsd, `${use.name} organic alternative NPV`);
+  }
+}
+
+export function scoreCapitalUse(
+  use: CapitalUse,
+  wacc: number,
+  options?: { volatility?: number; uncertaintySensitivity?: number },
+): Omit<ScoredCapitalUse, "allocatedUsd" | "decision"> {
+  assertFinite(wacc, "WACC");
+  if (wacc <= -1) throw new Error("WACC must be greater than -100%.");
+  assertUse(use);
+  const volatility = options?.volatility ?? 0;
+  const mu = options?.uncertaintySensitivity ?? 0;
+  if (!Number.isFinite(volatility) || volatility < 0) throw new Error("Volatility must be a non-negative finite number.");
+  if (!Number.isFinite(mu) || mu < 0) throw new Error("Uncertainty sensitivity must be a non-negative finite number.");
   const riskScore = clamp(use.riskScore, 0, 1);
+  const forecast = use.category !== "maintenance" && use.category !== "debt_paydown" && use.category !== "dividend";
+  const uncertaintyDiscount = forecast ? Math.exp(-mu * volatility) : 1;
+  const rawNpv = use.category === "dividend" ? 0 : npv(wacc, use.annualCashFlows, use.investmentUsd);
   const projectNpv =
-    use.category === "dividend"
-      ? 0
-      : use.category === "debt_paydown"
-        ? npv(wacc, use.annualCashFlows, 0)
-        : npv(wacc, use.annualCashFlows, use.investmentUsd);
+    !forecast || uncertaintyDiscount === 1
+      ? rawNpv
+      : rawNpv >= 0
+        ? rawNpv * uncertaintyDiscount
+        : rawNpv / Math.max(uncertaintyDiscount, 1e-6);
   const roic = use.category === "dividend" ? wacc : estimateRoic(use);
   const waccSpread = roic - wacc;
   const payback = paybackYears(use.investmentUsd, use.annualCashFlows);
@@ -136,8 +184,8 @@ export function scoreCapitalUse(use: CapitalUse, wacc: number): Omit<ScoredCapit
     use.category === "dividend"
       ? "Dividend NPV is modeled as a residual owner transfer after productive uses, not as an operating project."
       : use.category === "debt_paydown"
-        ? `Debt-paydown NPV counts interest saved at WACC ${(wacc * 100).toFixed(1)}% and treats principal as a balance-sheet swap: ${round(projectNpv, 0)} USD.`
-        : `NPV at WACC ${(wacc * 100).toFixed(1)}% is ${round(projectNpv, 0)} USD.`,
+        ? `Debt-paydown NPV subtracts the cash used to retire principal. Interest saved is not treated as free cash. NPV at WACC ${(wacc * 100).toFixed(1)}% is ${round(projectNpv, 0)} USD.`
+        : `NPV at WACC ${(wacc * 100).toFixed(1)}% after the uncertainty factor ${uncertaintyDiscount.toFixed(3)} is ${round(projectNpv, 0)} USD. Higher volatility cannot make a forecast look better.`,
     `ROIC ${(roic * 100).toFixed(1)}% versus WACC spread ${(waccSpread * 100).toFixed(1)} pts.`,
     payback === null
       ? "Payback does not occur inside the modeled cash-flow window."
@@ -172,16 +220,26 @@ export function scoreCapitalUse(use: CapitalUse, wacc: number): Omit<ScoredCapit
     consumerBonus: round(consumerBonus, 2),
     adjustedNpvUsd: round(adjustedNpvUsd, 2),
     score: round(score, 4),
+    uncertaintyDiscount: round(uncertaintyDiscount, 6),
+    strategicInnovation: Boolean(use.strategicInnovation),
     justification,
   };
 }
 
 export function allocateCapital(input: AllocatorInput): AllocationPlan {
+  assertFinite(input.wacc, "WACC");
   if (input.wacc <= -1) {
     throw new Error("WACC must be greater than -100%.");
   }
-  if (input.availableCapitalUsd < 0) {
-    throw new Error("Available capital cannot be negative.");
+  assertMoney(input.availableCapitalUsd, "Available capital");
+  if (input.minCashReserveUsd !== undefined) assertMoney(input.minCashReserveUsd, "Cash reserve");
+  const sleeveShare = input.innovationSleeveShare ?? 0;
+  const volatility = input.volatility ?? 0;
+  const mu = input.uncertaintySensitivity ?? 0;
+  if (!Number.isFinite(volatility) || volatility < 0) throw new Error("Volatility must be a non-negative finite number.");
+  if (!Number.isFinite(mu) || mu < 0) throw new Error("Uncertainty sensitivity must be a non-negative finite number.");
+  if (!Number.isFinite(sleeveShare) || sleeveShare < 0 || sleeveShare > 1) {
+    throw new Error("Innovation sleeve share must be between 0 and 1.");
   }
   if (input.uses.length === 0) {
     throw new Error("At least one capital use is required.");
@@ -189,54 +247,91 @@ export function allocateCapital(input: AllocatorInput): AllocationPlan {
 
   const reserve = Math.max(0, input.minCashReserveUsd ?? 0);
   const deployable = Math.max(0, input.availableCapitalUsd - reserve);
+  const scoreOptions = { volatility, uncertaintySensitivity: mu };
   const scored = input.uses
-    .map((use) => scoreCapitalUse(use, input.wacc))
+    .map((use) => scoreCapitalUse(use, input.wacc, scoreOptions))
     .sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
+  const maintenance = scored.filter((item) => item.category === "maintenance" && item.investmentUsd > 0);
 
   let remaining = deployable;
-  const ranked: ScoredCapitalUse[] = scored.map((item) => {
-    const mustFund = item.category === "maintenance" && item.investmentUsd > 0;
-    const reject =
-      !mustFund &&
-      (item.adjustedNpvUsd < 0 || (item.category === "ma" && item.score < 0));
-
-    if (reject) {
-      return {
-        ...item,
-        allocatedUsd: 0,
-        decision: "reject",
-        justification: [
-          ...item.justification,
-          "Rejected: risk-adjusted NPV is negative or the acquisition fails the empire-building screen.",
-        ],
-      };
-    }
-
-    if (remaining <= 0) {
-      return {
-        ...item,
-        allocatedUsd: 0,
-        decision: "defer",
-        justification: [...item.justification, "Deferred: deployable capital is exhausted."],
-      };
-    }
-
-    const allocatedUsd = Math.min(item.investmentUsd, remaining);
-    remaining -= allocatedUsd;
-    const decision: AllocationDecision =
-      allocatedUsd >= item.investmentUsd - 0.01 ? "fund" : "partial";
-
-    return {
-      ...item,
+  const decisions = new Map<string, Pick<ScoredCapitalUse, "allocatedUsd" | "decision" | "justification">>();
+  const assign = (
+    item: (typeof scored)[number],
+    allocatedUsd: number,
+    decision: AllocationDecision,
+    extra: string,
+  ) => {
+    decisions.set(item.id, {
       allocatedUsd: round(allocatedUsd, 2),
       decision,
-      justification: [
-        ...item.justification,
-        decision === "fund"
-          ? `Funded in full at ${round(allocatedUsd, 0)} USD.`
-          : `Partially funded at ${round(allocatedUsd, 0)} USD of ${round(item.investmentUsd, 0)} USD requested.`,
-      ],
-    };
+      justification: [...item.justification, extra].filter((line) => line.length > 0),
+    });
+  };
+
+  for (const item of maintenance) {
+    if (remaining <= 0) {
+      assign(item, 0, "defer", "Deferred: deployable capital is exhausted.");
+      continue;
+    }
+    const allocatedUsd = Math.min(item.investmentUsd, remaining);
+    remaining -= allocatedUsd;
+    const decision: AllocationDecision = allocatedUsd >= item.investmentUsd - 0.01 ? "fund" : "partial";
+    assign(
+      item,
+      allocatedUsd,
+      decision,
+      decision === "fund"
+        ? `Maintenance reserved in full at ${round(allocatedUsd, 0)} USD before discretionary ranking.`
+        : `Maintenance partially reserved at ${round(allocatedUsd, 0)} USD.`,
+    );
+  }
+
+  const sleeveBudget = remaining * sleeveShare;
+  let sleeveLeft = sleeveBudget;
+  let sleeveSpent = 0;
+  for (const item of scored.filter((candidate) => candidate.strategicInnovation && candidate.adjustedNpvUsd < 0)) {
+    if (decisions.has(item.id) || sleeveLeft <= 0) continue;
+    const allocatedUsd = Math.min(item.investmentUsd, sleeveLeft);
+    sleeveLeft -= allocatedUsd;
+    sleeveSpent += allocatedUsd;
+    remaining -= allocatedUsd;
+    const decision: AllocationDecision = allocatedUsd >= item.investmentUsd - 0.01 ? "fund" : "partial";
+    assign(
+      item,
+      allocatedUsd,
+      decision,
+      "Funded from the bounded human-governed strategic innovation sleeve. Static NPV is negative; the sleeve keeps a Schumpeterian bet from being starved.",
+    );
+  }
+
+  const discretionary = scored.filter((item) => !decisions.has(item.id));
+  for (const item of discretionary) {
+    const reject = item.adjustedNpvUsd < 0 || (item.category === "ma" && item.score < 0);
+    if (reject) {
+      assign(item, 0, "reject", "Rejected: risk-adjusted NPV is negative or the acquisition fails the empire-building screen.");
+      continue;
+    }
+    if (remaining <= 0) {
+      assign(item, 0, "defer", "Deferred: deployable capital is exhausted.");
+      continue;
+    }
+    const allocatedUsd = Math.min(item.investmentUsd, remaining);
+    remaining -= allocatedUsd;
+    const decision: AllocationDecision = allocatedUsd >= item.investmentUsd - 0.01 ? "fund" : "partial";
+    assign(
+      item,
+      allocatedUsd,
+      decision,
+      decision === "fund"
+        ? `Funded in full at ${round(allocatedUsd, 0)} USD.`
+        : `Partially funded at ${round(allocatedUsd, 0)} USD of ${round(item.investmentUsd, 0)} USD requested.`,
+    );
+  }
+
+  const ranked: ScoredCapitalUse[] = scored.map((item) => {
+    const decision = decisions.get(item.id);
+    if (!decision) throw new Error(`Missing allocation for ${item.id}.`);
+    return { ...item, ...decision };
   });
 
   const allocatedUsd = round(
@@ -250,12 +345,14 @@ export function allocateCapital(input: AllocatorInput): AllocationPlan {
     deployableCapitalUsd: round(deployable, 2),
     allocatedUsd,
     residualUsd: round(deployable - allocatedUsd, 2),
+    uncertaintyDiscount: round(Math.exp(-mu * volatility), 6),
+    innovationSleeveUsd: round(sleeveSpent, 2),
     ranked,
     summary: [
       `Deployable capital ${round(deployable, 0)} USD after reserve ${round(reserve, 0)} USD.`,
       `Allocated ${round(allocatedUsd, 0)} USD across ${ranked.filter((item) => item.allocatedUsd > 0).length} uses.`,
       `Top-ranked use: ${ranked[0]?.name ?? "n/a"}.`,
-      "Haircuts and empire penalties are illustrative governance parameters, not forecasts.",
+      "Haircuts, the Knightian uncertainty factor exp(−mu × volatility), and the innovation sleeve are illustrative governance parameters, not forecasts.",
     ],
   };
 }
@@ -290,6 +387,7 @@ export const CAPITAL_ALLOCATOR_PRESETS: Record<string, AllocatorInput> = {
         investmentUsd: 220_000_000,
         annualCashFlows: [20_000_000, 55_000_000, 80_000_000, 90_000_000, 90_000_000],
         riskScore: 0.35,
+        strategicInnovation: true,
       },
       {
         id: "capacity",
@@ -356,6 +454,7 @@ export const CAPITAL_ALLOCATOR_PRESETS: Record<string, AllocatorInput> = {
         investmentUsd: 7_500_000,
         annualCashFlows: [800_000, 2_000_000, 2_800_000, 3_000_000],
         riskScore: 0.32,
+        strategicInnovation: true,
       },
       {
         id: "capacity",
@@ -405,6 +504,7 @@ export const CAPITAL_ALLOCATOR_PRESETS: Record<string, AllocatorInput> = {
         investmentUsd: 2_200_000,
         annualCashFlows: [200_000, 900_000, 1_600_000, 1_800_000],
         riskScore: 0.45,
+        strategicInnovation: true,
       },
       {
         id: "price-cut",

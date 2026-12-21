@@ -21,6 +21,8 @@ export type EdgeKind =
   | "adopts"
   | "reports";
 
+export type EconomicClass = "smithian" | "coasean" | "knightian";
+
 export type LayoutMode = "force" | "radial" | "layered";
 
 export type WorkbenchToolId =
@@ -31,7 +33,14 @@ export type WorkbenchToolId =
   | "ma-scorer"
   | "ledger-synthesizer"
   | "raci-protocol"
-  | "audit-pay-cap";
+  | "audit-pay-cap"
+  | "filing-extract"
+  | "waterfall"
+  | "vote-simulator"
+  | "mandate-kernel"
+  | "pay-fairness"
+  | "community-safeguards"
+  | "economy-stress";
 
 export interface TierProfile {
   applicable: boolean;
@@ -53,6 +62,7 @@ export interface GraphNode {
   legalPath: string;
   fiduciaryGuardrail: string;
   tags: string[];
+  economicClass?: EconomicClass;
   tiers: Record<CompanyTier, TierProfile>;
 }
 

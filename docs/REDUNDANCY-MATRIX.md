@@ -15,7 +15,8 @@ Redundancy here means: the share of the duty that can move from a standing execu
 | M&A Deal Screening | 58 | 74 | 88 | M&A Red-Flag Scorer |
 | Org-Chart Design | 58 | 66 | 70 | RACI-as-Code |
 | Vendor / Procurement Sign-off | 74 | 86 | 91 | KPI Router |
-| Crisis Escalation | 40 | 44 | 48 | KPI Router + named humans |
+| Crisis Escalation | 0 | 0 | 0 | Human judgment; software only pages |
+| Executive Comp Benchmarking | 46 | 78 | 92 | Pay-Cap Ruleset |
 | Executive Comp Benchmarking | 46 | 78 | 92 | Pay-Cap Ruleset |
 | Compliance Sign-off | 36 | 50 | 54 | Pay-Cap / audit checklist; named certifiers remain |
 | Investor Relations | 18 | 42 | 68 | Ledger Synthesizer |
@@ -26,13 +27,13 @@ Redundancy here means: the share of the duty that can move from a standing execu
 | Dividend Policy | 22 | 60 | 74 | Savings Simulator |
 | Buyback Authorization | 15 | 62 | 85 | Capital Allocator |
 | Debt Issuance Sign-off | 30 | 52 | 60 | Capital Allocator |
-| Geographic Expansion | 50 | 64 | 71 | Capital Allocator |
+| Geographic Expansion | 0 | 0 | 0 | Human judgment; allocator prepares the packet |
 | Product Portfolio Choices | 62 | 68 | 73 | KPI Router |
 | Customer Pricing Exceptions | 78 | 84 | 89 | KPI Router |
 | Quarterly Guidance | 12 | 48 | 87 | Ledger Synthesizer |
-| Succession Planning | 40 | 62 | 76 | RACI-as-Code + nominating committee |
+| Succession Planning | 0 | 0 | 0 | Human judgment; nominating committee |
 | Board Agenda Setting | 35 | 72 | 90 | Independent chair + RACI |
-| Related-Party Approval | 34 | 38 | 40 | Always human, independent directors |
+| Related-Party Approval | 0 | 0 | 0 | Always human, independent directors |
 | Corporate Charitable Giving | 30 | 58 | 70 | Pay-Cap / disclosure rules |
 | Political Spending | 25 | 60 | 81 | Proxy Forge / board policy |
 | Whistleblower Escalation | 44 | 52 | 58 | Direct path to audit chair |
@@ -47,7 +48,17 @@ Redundancy here means: the share of the duty that can move from a standing execu
 - **50–79**: mixed; automate the repeatable core, keep humans on judgment calls
 - **Below 50**: keep a named human accountable; software only prepares the packet
 
-Crisis escalation, related-party approval, and statutory certifications stay human even when surrounding paperwork is automated.
+Crisis escalation, geographic expansion, succession, and related-party approval are Knightian. Their deterministic score is 0. Full CEO-Zero mode leaves them with the human council.
+
+## Economic class
+
+Each duty is one of three classes. The class is the economic claim. The tier scores describe how much of the surrounding routine can move.
+
+- **Smithian routine.** Strict rule and method. Budget gates, procurement thresholds, ledger packs, dividend and buyback screens, and similar duties can be largely deterministic.
+- **Coasean hybrid.** Transaction-cost policing. Contract, price, pay, and disclosure duties keep a human exception path. Roughly the mixed band.
+- **Knightian irreducible.** Uncertainty bearing and relational renegotiation. Crisis command, entry into a new geography, succession judgment, and related-party loyalty are not a formula. Software may page or prepare a packet. It does not decide.
+
+Full CEO-Zero mode marks Smithian and Coasean duties and the executive offices. It does not mark Knightian duties redundant.
 
 ## Tier notes
 

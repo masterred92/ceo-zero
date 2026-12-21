@@ -29,8 +29,24 @@ export interface DealScore {
 }
 
 export function scoreDeal(input: DealInput): DealScore {
-  if (input.purchasePriceUsd <= 0) throw new Error("Purchase price must be positive.");
-  if (input.acquirerEquityUsd <= 0) throw new Error("Acquirer equity must be positive.");
+  if (!Number.isFinite(input.purchasePriceUsd) || input.purchasePriceUsd <= 0) {
+    throw new Error("Purchase price must be a finite positive amount.");
+  }
+  if (!Number.isFinite(input.acquirerEquityUsd) || input.acquirerEquityUsd <= 0) {
+    throw new Error("Acquirer equity must be a finite positive amount.");
+  }
+  for (const [label, value] of [
+    ["Goodwill", input.goodwillUsd],
+    ["Claimed synergies", input.claimedSynergiesAnnualUsd],
+    ["Synergy evidence", input.synergyEvidenceScore],
+    ["Organic alternative NPV", input.organicAlternativeNpvUsd],
+    ["Deal NPV", input.dealNpvUsd],
+    ["Integration complexity", input.integrationComplexity],
+    ["Cultural distance", input.culturalDistance],
+    ["Sector failure rate", input.sectorFailureRate],
+  ] as const) {
+    if (!Number.isFinite(value)) throw new Error(`${label} must be finite.`);
+  }
 
   const goodwillToEquity = input.goodwillUsd / input.acquirerEquityUsd;
   const synergyToPrice = input.claimedSynergiesAnnualUsd / input.purchasePriceUsd;

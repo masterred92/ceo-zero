@@ -18,6 +18,14 @@ describe("CLI", () => {
       ["ma-scorer", "--preset", "disciplined-capability-bolt-on"],
       ["ledger-synthesizer"],
       ["audit-pay-cap", "--preset", "illustrative-disciplined"],
+      ["blueprint"],
+      ["filing-extract"],
+      ["vote-simulator", "--preset", "illustrative-dispersed"],
+      ["mandate-kernel"],
+      ["pay-fairness"],
+      ["community-safeguards"],
+      ["waterfall", "--preset", "baseline"],
+      ["economy-stress"],
     ];
     for (const command of commands) {
       const table = runCli(command);

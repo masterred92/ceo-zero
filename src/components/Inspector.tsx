@@ -1,5 +1,6 @@
 import type { GraphNode, TierFilter, WorkbenchToolId } from "../types";
 import { LAYER_LABELS } from "../types";
+import { ECONOMIC_CLASS_LABEL } from "../data/economic-class";
 import { formatUsd } from "../engines/math";
 
 interface InspectorProps {
@@ -7,8 +8,11 @@ interface InspectorProps {
   tier: TierFilter;
   replaced: boolean;
   pathHops: { explanation: string }[];
+  pathNote: string;
   tracing: boolean;
+  pinned: boolean;
   onToggleReplace: () => void;
+  onUnpin: () => void;
   onOpenTool: (tool: WorkbenchToolId) => void;
   onTracePath: () => void;
 }
@@ -18,8 +22,11 @@ export function Inspector({
   tier,
   replaced,
   pathHops,
+  pathNote,
   tracing,
+  pinned,
   onToggleReplace,
+  onUnpin,
   onOpenTool,
   onTracePath,
 }: InspectorProps) {
@@ -42,6 +49,9 @@ export function Inspector({
       <h3>{LAYER_LABELS[node.layer]}</h3>
       <div>
         <strong>{node.label}</strong>
+        {node.economicClass && (
+          <div className="tag">{ECONOMIC_CLASS_LABEL[node.economicClass]}{node.economicClass === "knightian" ? " · kept human" : ""}</div>
+        )}
         <div className="muted small">{node.summary}</div>
       </div>
       <div>
@@ -89,7 +99,13 @@ export function Inspector({
         <button className={tracing ? "primary" : "ghost"} onClick={onTracePath}>
           {tracing ? "Click destination node" : "Trace path to..."}
         </button>
+        {pinned && (
+          <button className="ghost" onClick={onUnpin}>
+            Unpin node
+          </button>
+        )}
       </div>
+      {pathNote && <p className="small">{pathNote}</p>}
       {pathHops.length > 0 && (
         <section>
           <h3>Path hops</h3>

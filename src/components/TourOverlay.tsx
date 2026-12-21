@@ -66,7 +66,9 @@ export function ShortcutOverlay({ onClose }: { onClose: () => void }) {
           <li>R reset camera</li>
           <li>Esc clear selection and overlays</li>
           <li>? open this overlay</li>
-          <li>Shift-click two nodes to trace a path</li>
+          <li>Shift-click the start node, then Shift-click the destination</li>
+          <li>Alt-click a pinned node to unpin it</li>
+          <li>Make Redundant on: a click toggles that duty</li>
           <li>Double-click a duty or C-suite node to toggle redundant</li>
         </ul>
         <button className="primary" onClick={onClose}>

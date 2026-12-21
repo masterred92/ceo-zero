@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
-import type { GraphDataset } from "../types";
+import type { EconomicClass, GraphDataset } from "../types";
+import { ECONOMIC_CLASS_LABEL } from "../data/economic-class";
 import {
   buildRedundancyMatrix,
   filterMatrix,
@@ -16,13 +17,14 @@ interface MatrixViewProps {
 export function MatrixView({ graph, onSelectDuty }: MatrixViewProps) {
   const [query, setQuery] = useState("");
   const [captureOnly, setCaptureOnly] = useState(false);
+  const [economicClass, setEconomicClass] = useState<EconomicClass | "all">("all");
   const [sortKey, setSortKey] = useState<MatrixSortKey>("redundancy");
   const [direction, setDirection] = useState<"asc" | "desc">("desc");
 
   const rows = useMemo(() => {
     const built = buildRedundancyMatrix(graph);
-    return sortMatrix(filterMatrix(built, query, captureOnly), sortKey, direction);
-  }, [graph, query, captureOnly, sortKey, direction]);
+    return sortMatrix(filterMatrix(built, query, captureOnly, economicClass), sortKey, direction);
+  }, [graph, query, captureOnly, economicClass, sortKey, direction]);
 
   const toggleSort = (key: MatrixSortKey) => {
     if (sortKey === key) setDirection((value) => (value === "desc" ? "asc" : "desc"));
@@ -48,6 +50,11 @@ export function MatrixView({ graph, onSelectDuty }: MatrixViewProps) {
         <button className={captureOnly ? "chip active" : "chip"} onClick={() => setCaptureOnly((v) => !v)}>
           Board-capture linked only
         </button>
+        {(["all", "smithian", "coasean", "knightian"] as const).map((key) => (
+          <button key={key} className={economicClass === key ? "chip active" : "chip"} onClick={() => setEconomicClass(key)}>
+            {key === "all" ? "All classes" : ECONOMIC_CLASS_LABEL[key]}
+          </button>
+        ))}
       </div>
       <div className="card">
         <h3>Board-capture heatmap and redundancy matrix</h3>
@@ -59,6 +66,7 @@ export function MatrixView({ graph, onSelectDuty }: MatrixViewProps) {
           <thead>
             <tr>
               <th onClick={() => toggleSort("label")}>Duty</th>
+              <th>Class</th>
               <th onClick={() => toggleSort("startup")}>Startup</th>
               <th onClick={() => toggleSort("midmarket")}>Mid-Market</th>
               <th onClick={() => toggleSort("sp500")}>S&P 500</th>
@@ -76,6 +84,7 @@ export function MatrixView({ graph, onSelectDuty }: MatrixViewProps) {
                     {row.label}
                   </button>
                 </td>
+                <td className="small">{row.economicClass ? ECONOMIC_CLASS_LABEL[row.economicClass] : ""}</td>
                 <td>
                   <span className="heat" style={{ background: heatColor(row.startup) }}>
                     {row.startup}

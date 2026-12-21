@@ -62,10 +62,43 @@ When nodes are marked redundant:
 - **Redundancy %** is the weighted share of visible duty redundancy scores that have been replaced
 - **Overhead freed** sums C-suite overhead × redundancy score for replaced C-suite nodes at the active tier
 - Decision-drag relief scales with replaced duties and tier
-- Consumer relief takes 55% of total freed cash in the live counter; shareholder FCF lift takes 45%
+- Consumer relief and shareholder FCF lift follow the live HUD consumer split. The default split is 55% consumer and 45% owner. A 0% consumer split keeps the whole pool with owners.
+- Of the owner pool, the org waterfall shows a separate frontline/R&D share. The default share is 35% of that owner pool. It is not a second source of cash.
 - **Latency saved** adds 2.4 days per redundancy-weighted duty, with an extra weight for approval-tagged duties, plus 1.8 days per replaced C-suite node
 
 These live counters are teaching instruments. Use the savings simulator when you want a case with explicit prices, units, and filing inputs.
+
+## Fixed cost and market structure
+
+Executive pay is a fixed cost. A neoclassical price that satisfies marginal revenue equals marginal cost does not fall just because that fixed cost falls.
+
+- **Market only, monopoly or tight oligopoly:** automatic consumer pass-through is 0%. Owners keep the saving as free cash flow.
+- **Market only, perfect competition:** long-run entry drives price toward minimum average cost, so pass-through can reach 100% by year 10.
+- **Market only, monopolistic competition:** pass-through is the residual after the Lerner markup, `(e − 1) / e`, and only when elasticity exceeds 1.
+- **Charter mandated:** the chosen consumer share is committed by bylaw or charter, including in an oligopoly.
+- **Customer patronage dividend:** the fixed-overhead saving is rebated at year end. The list price stays on the marginal clearing.
+- **Average-cost ceiling:** the ceiling falls with fixed overhead and stays at or above marginal cost, so remaining fixed cost is recovered and the ceiling does not ration output.
+- **Yardstick disclosure:** per-unit executive overhead is published. The illustrated Bertrand response matches that gap and stops at marginal cost.
+
+The Lerner line `P = (e / (e − 1)) × MC` is a read-only reference. It is not a price the charter sets.
+
+The 1 / 5 / 10 year card is an equilibrium story, not a forecast. Competition moves from a Marshallian quasi-rent to `P = min ATC`. Oligopoly keeps the first-year saving with owners, then shows partial undercutting or activist pressure, then only partial overhead compression.
+
+## Smithian agency drag
+
+`agency cost = phi × (1 − executive equity share) × operating cash flow`
+
+Illustrative defaults: phi = 0.04. Executive equity is 45% in the startup archetype, 12% in mid-market, and 1.5% in the S&P archetype. A public corporation with a tiny executive stake shows the largest drag. Operating cash flow at or below zero contributes no drag. The HUD uses 8% of the revenue slider as an illustrative cash-flow base.
+
+## Knightian uncertainty in the capital allocator
+
+Forecast NPVs, other than maintenance, debt paydown, and dividends, are multiplied by `exp(−mu × volatility)`. A higher volatility or a higher mu lowers the score. It does not raise it.
+
+After maintenance is reserved, an innovation sleeve can fund a bounded share of the remaining capital for uses marked as strategic innovation even when static NPV is negative. The sleeve does not consume the maintenance reserve.
+
+## Circulating capital and the wage buffer
+
+Quantity is `min(physical capacity, floor((wage bill + materials) / alpha))`, in integer cents. The Ricardian gate is revenue after the demand drop, minus base wages, maintenance, and the capital charge. If that gate is negative, the two-tier contract pauses the surplus dividend and still pays the living-wage base. A rigid wage has no surplus to pause.
 
 ## Capital allocator haircuts
 

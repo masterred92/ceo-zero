@@ -43,6 +43,7 @@ export function buildCustomDuty(record: CustomDutyRecord): { node: GraphNode; ed
     legalPath: "Treat as an internal delegation item unless counsel maps it to a filing or bylaw.",
     fiduciaryGuardrail: "A human board or council still owns exceptions and legal stops.",
     tags: ["custom"],
+    economicClass: "coasean",
     tiers: allTiers([score, score, score], [0, 0, 0], [1, 1, 1]),
   };
   const edges: GraphEdge[] = [

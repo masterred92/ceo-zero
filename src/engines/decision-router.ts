@@ -90,11 +90,28 @@ export const DEFAULT_ROUTER_RULES: RouterRules = {
   ],
 };
 
-function zScore(reading: MetricReading): number {
+function zScore(reading: MetricReading): number | null {
+  if (!Number.isFinite(reading.value) || !Number.isFinite(reading.baseline) || !Number.isFinite(reading.stdev)) {
+    return null;
+  }
   if (reading.stdev <= 0) {
     return reading.value === reading.baseline ? 0 : 99;
   }
   return (reading.value - reading.baseline) / reading.stdev;
+}
+
+export function normalizeRouterRules(rules: RouterRules): RouterRules {
+  const autoApproveMaxUsd = Number.isFinite(rules.autoApproveMaxUsd) ? Math.max(0, rules.autoApproveMaxUsd) : 0;
+  const councilFloor = Number.isFinite(rules.councilMaxUsd) ? rules.councilMaxUsd : autoApproveMaxUsd;
+  const zScoreFlag = clamp(Number.isFinite(rules.zScoreFlag) ? rules.zScoreFlag : 2, 0.5, 5);
+  const escalateRaw = Number.isFinite(rules.zScoreEscalate) ? rules.zScoreEscalate : zScoreFlag;
+  return {
+    ...rules,
+    autoApproveMaxUsd,
+    councilMaxUsd: Math.max(autoApproveMaxUsd, councilFloor),
+    zScoreFlag,
+    zScoreEscalate: clamp(Math.max(escalateRaw, zScoreFlag), zScoreFlag, 8),
+  };
 }
 
 function raciFor(category: string, rules: RouterRules): RaciRow | null {
@@ -112,40 +129,49 @@ export function routeDecisions(
   spend: SpendRequest[],
   rules: RouterRules = DEFAULT_ROUTER_RULES,
 ): RouterResult {
+  const activeRules = normalizeRouterRules(rules);
   const routedMetrics: RoutedMetric[] = metrics.map((reading) => {
     const z = zScore(reading);
-    const abs = Math.abs(z);
     let action: RouteAction = "auto_approve";
     let reason = "Metric is inside the ordinary band; no executive review required.";
-    if (abs >= rules.zScoreEscalate) {
+    if (z === null) {
       action = "escalate_board";
-      reason = `Absolute z-score ${round(abs, 2)} meets the board-escalation threshold ${rules.zScoreEscalate}.`;
-    } else if (abs >= rules.zScoreFlag) {
-      action = "flag_outlier";
-      reason = `Absolute z-score ${round(abs, 2)} meets the outlier flag threshold ${rules.zScoreFlag}.`;
+      reason = "Non-finite metric, baseline, or standard deviation cannot be auto-approved.";
+    } else {
+      const abs = Math.abs(z);
+      if (abs >= activeRules.zScoreEscalate) {
+        action = "escalate_board";
+        reason = `Absolute z-score ${round(abs, 2)} meets the board-escalation threshold ${activeRules.zScoreEscalate}.`;
+      } else if (abs >= activeRules.zScoreFlag) {
+        action = "flag_outlier";
+        reason = `Absolute z-score ${round(abs, 2)} meets the outlier flag threshold ${activeRules.zScoreFlag}.`;
+      }
     }
     return {
       id: reading.id,
       name: reading.name,
-      zScore: round(z, 3),
+      zScore: z === null ? Number.NaN : round(z, 3),
       action,
       reason,
     };
   });
 
   const routedSpend: RoutedSpend[] = spend.map((request) => {
-    const raci = raciFor(request.category, rules);
+    const raci = raciFor(request.category, activeRules);
     let action: RouteAction = "auto_approve";
     let reason = `Amount ${request.amountUsd} USD is within the routine auto-approval ceiling.`;
-    if (request.category === "policy") {
+    if (!Number.isFinite(request.amountUsd) || request.amountUsd < 0) {
+      action = "escalate_board";
+      reason = "Negative or non-finite spend cannot be auto-approved.";
+    } else if (request.category === "policy") {
       action = "escalate_board";
       reason = "Policy exceptions skip routine approval and go to the board under RACI.";
-    } else if (request.amountUsd > rules.councilMaxUsd) {
+    } else if (request.amountUsd > activeRules.councilMaxUsd) {
       action = "escalate_board";
-      reason = `Amount exceeds the council ceiling of ${rules.councilMaxUsd} USD.`;
-    } else if (request.amountUsd > rules.autoApproveMaxUsd) {
+      reason = `Amount exceeds the council ceiling of ${activeRules.councilMaxUsd} USD.`;
+    } else if (request.amountUsd > activeRules.autoApproveMaxUsd) {
       action = "escalate_council";
-      reason = `Amount exceeds the routine ceiling of ${rules.autoApproveMaxUsd} USD and is routed to the operating council.`;
+      reason = `Amount exceeds the routine ceiling of ${activeRules.autoApproveMaxUsd} USD and is routed to the operating council.`;
     }
     return {
       id: request.id,
@@ -184,13 +210,11 @@ export function applyThresholdOverrides(
   autoApproveMaxUsd: number,
   councilMaxUsd: number,
 ): RouterRules {
-  return {
+  return normalizeRouterRules({
     ...rules,
-    autoApproveMaxUsd: Math.max(0, autoApproveMaxUsd),
-    councilMaxUsd: Math.max(autoApproveMaxUsd, councilMaxUsd),
-    zScoreFlag: clamp(rules.zScoreFlag, 0.5, 5),
-    zScoreEscalate: clamp(rules.zScoreEscalate, rules.zScoreFlag, 8),
-  };
+    autoApproveMaxUsd,
+    councilMaxUsd,
+  });
 }
 
 export const DECISION_ROUTER_PRESETS: Record<

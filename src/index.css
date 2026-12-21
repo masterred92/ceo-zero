@@ -45,8 +45,16 @@ textarea {
   color: inherit;
 }
 
-button {
-  cursor: pointer;
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--emerald);
+  outline-offset: 2px;
+}
+
+.error {
+  color: var(--crimson);
 }
 
 .app {
@@ -518,12 +526,13 @@ pre.report {
   left: 12px;
   right: 190px;
   bottom: 12px;
-  max-height: 210px;
+  max-height: calc(100% - 16px);
   overflow: auto;
   z-index: 8;
   border: 1px solid var(--line-strong);
   border-radius: 12px;
   box-shadow: var(--shadow);
+  background: var(--panel-solid);
 }
 
 .shock.overlay .compare {
@@ -544,6 +553,15 @@ pre.report {
 }
 
 @media (max-width: 1100px) {
+  .app {
+    height: auto;
+    min-height: 100vh;
+    overflow: auto;
+  }
+  .workspace {
+    overflow: visible;
+    min-height: 70vh;
+  }
   .hud-grid {
     grid-template-columns: 1fr;
   }
@@ -552,7 +570,27 @@ pre.report {
   .compare {
     grid-template-columns: 1fr;
   }
+  .stage-wrap,
+  .stage {
+    height: auto;
+  }
   .stage svg.web {
-    height: 70vh;
+    height: 62vh;
+  }
+  .shock.overlay {
+    position: static;
+    left: auto;
+    right: auto;
+    bottom: auto;
+    max-height: none;
+    margin: 8px 0 12px;
+  }
+  .minimap {
+    width: 96px;
+    height: 64px;
+  }
+  .search {
+    min-width: 0;
+    flex-basis: 100%;
   }
 }
