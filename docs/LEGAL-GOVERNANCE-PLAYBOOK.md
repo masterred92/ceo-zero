@@ -1,0 +1,64 @@
+# Legal and governance playbook
+
+**Educational reference only. This is not legal advice, not a filing, and not a substitute for counsel licensed in the relevant jurisdiction.**
+
+CEO-Zero treats law as an adoption path for software and board process. Engines draft language and score governance facts. They do not create attorney-client relationships.
+
+## Delaware DGCL §141(a)
+
+The board of a Delaware corporation manages the business and affairs of the corporation. The same grant that is often used to concentrate authority in a CEO also allows the board to delegate operating decisions to committees, officers, and written protocols.
+
+Practical use in CEO-Zero:
+
+- Adopt a delegation-of-authority matrix that points routine spend to the decision router
+- Reserve material M&A, related-party deals, and charter changes to the board
+- Log overrides when directors reject an engine recommendation
+
+Other states have analogous board-management statutes. Confirm the governing law in the charter.
+
+## SEC Rule 14a-8 shareholder proposals
+
+Eligible shareholders of public companies may submit proposals for inclusion in the proxy, subject to ownership, timing, and subject-matter rules. Supporting statements are commonly held to a 500-word ceiling.
+
+The Proxy Forge:
+
+- drafts a resolved clause and supporting statement
+- counts words live
+- flags drafts over 500 words
+- optionally drafts a bylaw amendment
+
+A 14a-8 proposal is often precatory. Binding bylaw amendments depend on state law and the charter. Confirm current SEC staff guidance before any submission.
+
+## Say-on-Pay
+
+Public companies generally hold an advisory shareholder vote on named-executive compensation. A weak vote does not by itself rewrite contracts. Boards can still treat the vote as a mandate to adopt a pay cap, end peer-group ratchets, or require a second vote above a threshold.
+
+## Proxy access
+
+Proxy-access bylaws let long-term holders place nominees on the company proxy, subject to ownership and holding conditions. Access is a structural check on slate capture.
+
+## Independent chair
+
+Separating the board chair from the CEO reduces agenda control and self-evaluation. This can be done by bylaw, board policy, or a shareholder proposal.
+
+## SEC Rule 10D-1 clawbacks
+
+Listed companies must maintain policies to recover erroneously awarded incentive compensation after an accounting restatement. The pay-cap ruleset flags whether a clawback policy is marked adopted and whether a restatement flag is on. Recovery calculations in a real case belong to the compensation committee and counsel.
+
+## Dual-class sunsets
+
+Time-based or event-based sunsets limit perpetual super-voting control. They matter most at listing and in founder-controlled growth companies.
+
+## Benefit and stakeholder charter provisions
+
+Some state statutes allow a benefit corporation or similar charter language that names customers and other stakeholders. That language does not erase stockholder claims. CEO-Zero uses it as one path for a disclosed consumer pass-through rule.
+
+## What stays human
+
+- Duty of care and loyalty
+- Related-party approvals
+- Material cyber and safety incidents
+- Statutory certifications
+- Any engine override, which should be minuted
+
+If you plan a real proposal, bylaw, or compensation change, take the draft to qualified counsel.
