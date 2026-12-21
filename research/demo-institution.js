@@ -1,0 +1,10 @@
+import {Institution,fixtureActors} from '../institution.js';
+import {demo,basePolicy} from '../engine.js';
+const i=new Institution(':memory:',()=> '2026-12-21T15:00:00.000Z');
+const run=(type,actor,data)=>i.append(i.read().version,type,actor,data);
+run('genesis','system',{cash:demo.company.cash,policy:basePolicy,actors:fixtureActors});
+run('submit','ops',{proposal:demo.proposals[0]});
+const d={proposalId:demo.proposals[0].id,revision:i.read().state.proposals[0].revision,reason:'Synthetic fixture review'};
+for(const a of ['finance','risk','worker'])run('approve',a,d);
+run('simulate','ops',d);
+console.log(JSON.stringify(i.read(),null,2));i.close();

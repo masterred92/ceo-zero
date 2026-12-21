@@ -18,3 +18,5 @@ test('invalid benchmark settings rejected',()=>assert.throws(()=>auditLocalMarke
 
 import {evaluate,demo,basePolicy} from '../engine.js';
 test('declared worker rights interference blocked regardless of benefit',()=>assert.equal(evaluate({...demo.proposals[0],kind:'worker-rights-interference'},demo.company,basePolicy,demo.now).status,'blocked'));
+test('company and documented role floors are incorporated consistently',()=>{const r=auditLocalMarket(sampleRemuneration,s().market,now,communityPolicy,70000);assert.equal(r.referenceFloorAnnual,70000);assert.equal(r.results.find(x=>x.roleId==='support').referenceAnnual,70000)});
+test('wage suppression comparisons are annualized not biased by interval length',()=>{const d=s();d.sector.periods[0].year=2001;const r=screenWageSuppression(d.sector,now);assert.ok(r.annualizedGapPctPoints<2);assert.ok(!r.signals.includes('productivity-compensation divergence'))});

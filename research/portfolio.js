@@ -1,8 +1,8 @@
 // Bounded exhaustive portfolio oracle: research tool, not an autonomous execution path.
-import {evaluate,assessPortfolio} from '../engine.js';
+import {evaluate,assessGreedyPortfolio} from '../engine.js';
 const limit=18;
 const assert=(condition,message)=>{if(!condition)throw new TypeError(message)};
-const better=(a,b)=>a.units>b.units||(a.units===b.units&&(a.cost<b.cost||(a.cost===b.cost&&a.ids.join('|')<b.ids.join('|'))));
+const better=(a,b)=>a.units>b.units||(a.units===b.units&&(a.cost<b.cost||(a.cost===b.cost&&JSON.stringify(a.ids)<JSON.stringify(b.ids))));
 export function optimum(proposals,company,policy,now){
   assert(Array.isArray(proposals)&&proposals.length<=limit,'Oracle limited to 18 proposals');
   assert(new Set(proposals.map(p=>p.id)).size===proposals.length,'Duplicate proposal ID');
@@ -21,7 +21,7 @@ export function optimum(proposals,company,policy,now){
   return {ids:best.ids,cost:best.cost,score:best.units/100};
 }
 export function comparePortfolio(proposals,company,policy,now){
-  const greedy=assessPortfolio(proposals,company,policy,now).filter(r=>r.selected);
+  const greedy=assessGreedyPortfolio(proposals,company,policy,now).filter(r=>r.selected);
   const ids=greedy.map(r=>r.id).sort();
   const cost=ids.reduce((s,id)=>s+proposals.find(p=>p.id===id).cost,0);
   const units=greedy.reduce((s,r)=>s+Math.round(r.score*100),0);

@@ -7,23 +7,29 @@ export const basePolicy = Object.freeze({
 const assert = (ok, msg) => { if (!ok) throw new TypeError(msg); };
 const money = (n) => Number.isSafeInteger(n) && n >= 0;
 const validText = (x) => typeof x === 'string' && x.trim().length > 0;
-const date = x => typeof x === 'string' && Number.isFinite(Date.parse(x));
+const date = x => {
+  if(typeof x!=='string'||!/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}:\d{2}(\.\d{3})?Z)?$/.test(x)||!Number.isFinite(Date.parse(x)))return false;
+  const iso=new Date(x).toISOString();return x.length===10?iso.slice(0,10)===x:iso===(x.includes('.')?x:x.replace('Z','.000Z'));
+};
+const dense = a => Array.isArray(a)&&Array.from({length:a.length},(_,i)=>Object.hasOwn(a,i)).every(Boolean);
+const boundedText = x=>validText(x)&&x.length<=4096;
+const idOK = x=>typeof x==='string'&&/^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$/.test(x);
 export function validatePolicy(p) {
-  assert(money(p.minCash) && money(p.maxDelegatedSpend), 'Invalid financial limits');
+  assert(p && typeof p==='object' && money(p.minCash) && money(p.maxDelegatedSpend), 'Invalid financial limits');
   assert(Number.isInteger(p.maxRisk) && p.maxRisk >= 1 && p.maxRisk <= 5, 'Invalid risk limit');
-  assert(Number.isInteger(p.maxEvidenceAgeDays) && p.maxEvidenceAgeDays >= 0, 'Invalid evidence age limit');
-  assert(dimensions.every(k => Number.isFinite(p.weights?.[k]) && p.weights[k] >= 0), 'Invalid weights');
-  assert(dimensions.reduce((sum,k)=>sum+p.weights[k],0)===100, 'Weights must total 100');
+  assert(Number.isInteger(p.maxEvidenceAgeDays) && p.maxEvidenceAgeDays >= 0 && p.maxEvidenceAgeDays<=3650, 'Invalid evidence age limit');
+  assert(p.weights&&Object.keys(p.weights).length===dimensions.length&&dimensions.every(k => Object.hasOwn(p.weights,k)&& Number.isFinite(p.weights[k]) && p.weights[k] >= 0 && p.weights[k]<=100), 'Invalid weights');
+  assert(Math.abs(dimensions.reduce((sum,k)=>sum+p.weights[k],0)-100)<1e-9, 'Weights must total 100');
 }
 export function evaluate(proposal, company, policy, now) {
   validatePolicy(policy);
   assert(money(company.cash) && date(now), 'Invalid company state or review date');
-  assert(validText(proposal.id) && validText(proposal.title), 'Proposal requires an ID and title');
+  assert(proposal&&idOK(proposal.id) && boundedText(proposal.title), 'Proposal requires an ID and title');
   assert(money(proposal.cost) && Number.isInteger(proposal.risk) && proposal.risk>=1 && proposal.risk<=5, 'Invalid cost or risk');
   assert(typeof proposal.reversible==='boolean' && typeof proposal.sensitive==='boolean', 'Explicit action classifications required');
-  assert(Array.isArray(proposal.evidence) && Array.isArray(proposal.concerns), 'Evidence and concerns required');
+  assert(dense(proposal.evidence) && proposal.evidence.length<=100 && dense(proposal.concerns) && proposal.concerns.length<=100 && proposal.concerns.every(boundedText), 'Evidence and concerns required');
   assert(dimensions.every(k => Number.isFinite(proposal.impacts?.[k]) && Math.abs(proposal.impacts[k])<=100), 'Impact outside -100 to 100');
-  const evidence = proposal.evidence.filter(e=>validText(e?.source) && date(e?.asOf) && Date.parse(e.asOf)<=Date.parse(now) && Date.parse(now)-Date.parse(e.asOf)<=policy.maxEvidenceAgeDays*86400000);
+  const evidence = proposal.evidence.filter(e=>boundedText(e?.source) && date(e?.asOf) && Date.parse(e.asOf)<=Date.parse(now) && Date.parse(now)-Date.parse(e.asOf)<=policy.maxEvidenceAgeDays*86400000);
   const blocks=[], escalations=[];
   const remaining=company.cash-proposal.cost;
   if(remaining<policy.minCash) blocks.push('Cash reserve floor would be breached.');
@@ -42,29 +48,79 @@ export function evaluate(proposal, company, policy, now) {
   const status=blocks.length?'blocked':escalations.length?'review':'eligible';
   return {id:proposal.id,title:proposal.title,status,score:Math.round(score*100)/100,remaining,blocks,escalations,evidenceCount:evidence.length,reviewedAt:now};
 }
-export function assessPortfolio(proposals, company, policy, now) {
-  assert(Array.isArray(proposals) && new Set(proposals.map(p=>p.id)).size===proposals.length, 'Duplicate proposal ID');
+export function assessGreedyPortfolio(proposals, company, policy, now) {
+  validatePortfolioInputs(proposals,company,policy,now);
+
   const ranked=proposals.map(p=>({p,result:evaluate(p,company,policy,now)}))
     .sort((a,b)=>b.result.score-a.result.score || (a.p.id<b.p.id?-1:a.p.id>b.p.id?1:0));
   let cash=company.cash, delegated=0;
   return ranked.map(({p,result})=>{
     const row={...result,selected:false};
     if(result.status==='eligible'){
-      if(cash-p.cost<policy.minCash || delegated+p.cost>policy.maxDelegatedSpend){
+      if(cash-p.cost<policy.minCash || p.cost>policy.maxDelegatedSpend-delegated){
         row.status='review'; row.escalations=[...row.escalations,'Combined portfolio exceeds delegated budget or reserve.'];
       }else{cash-=p.cost;delegated+=p.cost;row.selected=true;}
     }
     return row;
   });
 }
-export function recordDecision(log, proposal, result, actor, decision, at, note) {
-  assert(validText(actor)&&date(at)&&validText(note), 'Actor, time and reason required');
-  assert(result.id===proposal.id && result.title===proposal.title, 'Proposal mismatch');
-  assert(['simulate','reject','refer','approve-for-review'].includes(decision),'Unsupported decision');
+function validatePortfolioInputs(proposals,company,policy,now){
+  validatePolicy(policy);
+  assert(company&&money(company.cash)&&date(now),'Invalid company state or review date');
+  assert(dense(proposals)&&proposals.length<=1000&&proposals.every(p=>p&&idOK(p.id))&&new Set(proposals.map(p=>p.id)).size===proposals.length,'Invalid or duplicate proposal ID, or oversized portfolio');
+}
+export function assessPortfolio(proposals,company,policy,now){
+  validatePortfolioInputs(proposals,company,policy,now);
+  const rows=proposals.map(p=>({p,result:evaluate(p,company,policy,now)})).sort((a,b)=>a.p.id<b.p.id?-1:a.p.id>b.p.id?1:0);
+  const eligible=rows.filter(x=>x.result.status==='eligible');
+  // Fail closed for large portfolios: no misleading claim of global optimality.
+  let best={units:0,cost:0,ids:[]};
+  const cap=Math.max(0,Math.min(company.cash-policy.minCash,policy.maxDelegatedSpend));
+  if(eligible.length<=18){
+    const suffix=new Array(eligible.length+1).fill(0);
+    for(let i=eligible.length-1;i>=0;i--)suffix[i]=suffix[i+1]+Math.round(eligible[i].result.score*100);
+    function visit(i,cost,units,ids){
+      if(units+suffix[i]<best.units)return;
+      if(i===eligible.length){
+        if(units>best.units||units===best.units&&(cost<best.cost||cost===best.cost&&JSON.stringify(ids)<JSON.stringify(best.ids)))best={units,cost,ids};
+        return;
+      }
+      const {p,result}=eligible[i];
+      if(p.cost<=cap-cost)visit(i+1,cost+p.cost,units+Math.round(result.score*100),[...ids,p.id]);
+      visit(i+1,cost,units,ids);
+    }
+    visit(0,0,0,[]);
+  }
+  return rows.map(({p,result})=>{
+    const selected=best.ids.includes(p.id);
+    if(result.status==='eligible'&&!selected)return {...result,selected:false,status:'review',escalations:[...result.escalations,eligible.length>18?'Portfolio exceeds exact solver limit; independent review required.':'Combined portfolio optimization did not select this proposal.']};
+    return {...result,selected};
+  }).sort((a,b)=>b.score-a.score||(a.id<b.id?-1:a.id>b.id?1:0));
+}
+// Browser sandbox decisions are recomputed from the complete cycle state, never from a caller-provided result.
+export function cyclePortfolio(log,proposals,company,policy,now){
+  validatePortfolioInputs(proposals,company,policy,now);
+  assert(dense(log),'Invalid cycle history');
+  let spent=0;const closed=new Set();
+  for(const entry of log){
+    const p=proposals.find(x=>x.id===entry.proposalId);
+    assert(p&&!closed.has(p.id)&&['simulate','reject','refer'].includes(entry.decision),'Invalid or duplicate cycle record');
+    if(entry.decision==='simulate'){
+      assert(p.cost<=policy.maxDelegatedSpend-spent&&p.cost<=company.cash-policy.minCash-spent,'Recorded spend exceeds cycle limits');
+      spent+=p.cost;
+    }
+    closed.add(p.id);
+  }
+  return assessPortfolio(proposals.filter(p=>!closed.has(p.id)),{...company,cash:company.cash-spent},{...policy,maxDelegatedSpend:policy.maxDelegatedSpend-spent},now);
+}
+export function recordDecision(log,proposals,company,policy,now,proposalId,actor,decision,at,note) {
+  assert(boundedText(actor)&&date(at)&&boundedText(note),'Actor, time and reason required');
+  assert(['simulate','reject','refer'].includes(decision),'Unsupported decision');
+  const result=cyclePortfolio(log,proposals,company,policy,now).find(x=>x.id===proposalId);
+  assert(result,'Unknown or previously decided proposal');
   assert(decision!=='simulate'||result.status==='eligible'&&result.selected===true,'Cannot simulate non-selected action');
-  assert(decision!=='approve-for-review'||result.status==='review','Only review decisions may be acknowledged');
-  assert(!log.some(x=>x.proposalId===proposal.id&&x.decision==='simulate')||decision!=='simulate','Already simulated');
-  return [...log,{sequence:log.length+1,proposalId:proposal.id,title:proposal.title,actor,decision,at,note,status:result.status,score:result.score}];
+  assert(decision!=='refer'||result.status==='review','Only review proposals can be referred');
+  return [...log,{sequence:log.length+1,proposalId,title:result.title,actor,decision,at,note,status:result.status,score:result.score}];
 }
 export const demo = Object.freeze({
   company:{name:'Northstar Services',cash:82000,monthlyRevenue:124000,monthlyCosts:119000,employees:34},

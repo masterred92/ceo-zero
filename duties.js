@@ -1,0 +1,35 @@
+// Capability registry: evidence-gated, never estimates a percentage of CEO redundancy.
+const rows=[
+ ['strategy','Strategy and scenario planning','advisory','research/portfolio.js'],
+ ['capital','Capital portfolio allocation','advisory','economy.js'],
+ ['cash','Liquidity and reserves','advisory','economy.js'],
+ ['accounting','Ledger reconciliation','simulation','economy.js'],
+ ['operating-budget','Routine budget routing','simulation','institution.js'],
+ ['procurement','Supplier and purchase decisions','simulation','institution.js'],
+ ['risk','Independent risk challenge','simulation','institution.js'],
+ ['board-policy','Constitutional amendment','simulation','institution.js'],
+ ['pay','Compensation equity','review-only','remuneration.js'],
+ ['market-wages','Local wage and sector analysis','review-only','community.js'],
+ ['worker-voice','Worker representation and concerns','review-only','institution.js'],
+ ['community','Community outcomes','advisory','community.js'],
+ ['share-surplus','Savings distribution','advisory','economy.js'],
+ ['pricing','Customer price strategy','advisory','economy.js'],
+ ['tax','Tax and statutory filings','human-reserved',null],
+ ['legal','Legal and contract clearance','human-reserved',null],
+ ['hiring','Hiring, promotion and dismissal','human-reserved',null],
+ ['safety','Safety-critical operational decisions','human-reserved',null],
+ ['crisis','Emergency response','human-reserved',null],
+ ['mergers','Acquisitions and divestitures','human-reserved',null],
+ ['security','Security incidents and privileged access','human-reserved',null],
+ ['representation','Collective bargaining and disputes','human-reserved',null],
+ ['public-disclosure','Public and regulatory communications','human-reserved',null],
+ ['succession','Executive succession and appointments','human-reserved',null],
+ ['innovation','Research and product development','unimplemented',null],
+ ['service','Customer support and service quality','unimplemented',null],
+ ['inventory','Inventory and production scheduling','unimplemented',null],
+ ['sales','Marketing and sales','unimplemented',null],
+ ['forecast','Probabilistic financial forecasting','unimplemented',null],
+ ['environment','Environmental impact assessment','unimplemented',null]
+];
+export const duties=Object.freeze(rows.map(([id,title,mode,module])=>Object.freeze({id,title,mode,module,liveAuthority:false})));
+export function dutyCoverage(){return {total:duties.length,counts:Object.fromEntries(['advisory','simulation','review-only','human-reserved','unimplemented'].map(mode=>[mode,duties.filter(d=>d.mode===mode).length])),liveAuthority:0};}

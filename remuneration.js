@@ -3,7 +3,7 @@ const require = (ok, message) => { if (!ok) throw new TypeError(message); };
 const amount = x => Number.isSafeInteger(x) && x >= 0;
 const positive = x => amount(x) && x > 0;
 const label = x => typeof x === 'string' && x.trim().length > 0;
-const median = xs => { const a=[...xs].sort((a,b)=>a-b); const m=Math.floor(a.length/2); return a.length%2?a[m]:(a[m-1]+a[m])/2; };
+const median = xs => { const a=[...xs].sort((a,b)=>a-b); const m=Math.floor(a.length/2); return a.length%2?a[m]:a[m-1]+(a[m]-a[m-1])/2; };
 const round = x => Math.round(x*100)/100;
 export const remunerationPolicy = Object.freeze({
   annualBaseFloor: 50000, peerSpreadThreshold: 0.10, leadershipRatioThreshold: 8, minimumCohortSize: 3
@@ -12,15 +12,15 @@ export function auditRemuneration(data, policy=remunerationPolicy) {
   require(positive(policy.annualBaseFloor) && Number.isFinite(policy.peerSpreadThreshold) && policy.peerSpreadThreshold>=0 && policy.peerSpreadThreshold<=1 &&
     Number.isFinite(policy.leadershipRatioThreshold) && policy.leadershipRatioThreshold>=1 &&
     Number.isInteger(policy.minimumCohortSize) && policy.minimumCohortSize>=3,'Invalid remuneration policy');
-  require(data?.currency==='USD' && Array.isArray(data.roles) && Array.isArray(data.records) && data.records.length>0,'USD scenario with role definitions and records required');
+  require(data?.currency==='USD' && Array.isArray(data.roles) && data.roles.length<=10000 && Array.isArray(data.records) && data.records.length>0 && data.records.length<=100000,'USD scenario with role definitions and records required');
   const roles=new Map();
   for(const r of data.roles){
-    require(label(r.id)&&label(r.title)&&label(r.scope)&&positive(r.minBase)&&positive(r.maxBase)&&r.maxBase>=r.minBase && typeof r.leadership==='boolean','Invalid role definition');
+    require(r&&label(r.id)&&label(r.title)&&label(r.scope)&&positive(r.minBase)&&positive(r.maxBase)&&r.maxBase>=r.minBase && typeof r.leadership==='boolean','Invalid role definition');
     require(!roles.has(r.id),'Duplicate role ID');roles.set(r.id,r);
   }
   const groups=new Map(),ids=new Set(),flags=[];
   for(const e of data.records){
-    require(label(e.id)&&!ids.has(e.id)&&roles.has(e.roleId),'Unknown role or duplicate anonymised record');
+    require(e&&label(e.id)&&!ids.has(e.id)&&roles.has(e.roleId),'Unknown role or duplicate anonymised record');
     require(positive(e.annualBaseFTE)&&amount(e.annualVariableFTE)&&amount(e.annualEquityFTE)&&amount(e.annualBenefitsFTE),'All four annual FTE compensation components must be provided');
     ids.add(e.id);
     const role=roles.get(e.roleId), total=e.annualBaseFTE+e.annualVariableFTE+e.annualEquityFTE+e.annualBenefitsFTE;
@@ -35,8 +35,10 @@ export function auditRemuneration(data, policy=remunerationPolicy) {
     const role=roles.get(roleId);
     if(rows.length<policy.minimumCohortSize)return {roleId,title:role.title,count:rows.length,suppressed:true};
     const base=rows.map(x=>x.base),total=rows.map(x=>x.total);
-    const spread=(Math.max(...base)-Math.min(...base))/median(base);
-    const totalSpread=(Math.max(...total)-Math.min(...total))/median(total);
+    const minmax=xs=>xs.reduce(([lo,hi],v)=>[Math.min(lo,v),Math.max(hi,v)],[Infinity,-Infinity]);
+    const [baseMin,baseMax]=minmax(base),[totalMin,totalMax]=minmax(total);
+    const spread=(baseMax-baseMin)/median(base);
+    const totalSpread=(totalMax-totalMin)/median(total);
     if(spread>policy.peerSpreadThreshold)flags.push({type:'peer-base-spread',roleId,spread:round(spread*100)});
     if(totalSpread>policy.peerSpreadThreshold)flags.push({type:'peer-total-spread',roleId,spread:round(totalSpread*100)});
     return {roleId,title:role.title,count:rows.length,suppressed:false,medianBase:median(base),medianTotal:median(total),baseSpreadPct:round(spread*100),totalSpreadPct:round(totalSpread*100)};
@@ -48,9 +50,9 @@ export function auditRemuneration(data, policy=remunerationPolicy) {
   if(leadershipRatio!==null&&median(leaders)/median(workers)>policy.leadershipRatioThreshold)flags.push({type:'leadership-ratio',ratio:leadershipRatio});
   // Return aggregate counts, never individual salaries or IDs. A trusted reviewer investigates offline.
   const counts={};
-  for(const flag of flags)counts[flag.type]=(counts[flag.type]??0)+1;
+  if(!cohorts.some(c=>c.suppressed))for(const flag of flags)counts[flag.type]=(counts[flag.type]??0)+1;
   return {mode:'diagnostic-only',reviewRequired:flags.length>0||cohorts.some(c=>c.suppressed)||leadershipRatio===null,
-    recordsReviewed:data.records.length,cohorts,leadershipRatio,flagCounts:counts,
+    recordsReviewed:data.records.length,cohorts,leadershipRatio,flagCounts:counts,flagCountsSuppressed:cohorts.some(c=>c.suppressed),
     limitations:['Role groupings and bands need independent validation.','Unadjusted spreads are review signals, not findings of discrimination.','Small cohorts are suppressed; incomplete coverage requires review.','This module never recommends individual raises, reductions or employment decisions.']};
 }
 export const sampleRemuneration = {

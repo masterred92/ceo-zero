@@ -12,3 +12,4 @@ test('no individual salaries or identifiers in audit output',()=>{const r=auditR
 test('invalid policy rejects rather than disabling scrutiny',()=>assert.throws(()=>auditRemuneration(sample(),{...remunerationPolicy,minimumCohortSize:1})));
 test('remuneration proposals cannot be delegated even when marked nonsensitive',()=>{const r=evaluate({...demo.proposals[0],kind:'remuneration',sensitive:false},demo.company,basePolicy,demo.now);assert.equal(r.status,'review');assert.ok(r.escalations.some(x=>x.includes('Employment')))});
 test('unclassified action cannot be delegated',()=>{const p={...demo.proposals[0]};delete p.kind;assert.equal(evaluate(p,demo.company,basePolicy,demo.now).status,'review')});
+test('small cohort prevents revealing aggregate flag counts',()=>{const d=sample();d.records=d.records.filter(x=>x.id!=='G');const r=auditRemuneration(d);assert.equal(r.flagCountsSuppressed,true);assert.deepEqual(r.flagCounts,{})});

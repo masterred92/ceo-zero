@@ -9,3 +9,5 @@ test('oracle stable to proposal order',()=>assert.deepEqual(optimum(counterexamp
 test('oracle refuses duplicates and unbounded input',()=>{assert.throws(()=>optimum([counterexample[0],counterexample[0]],company,experimentPolicy,now));assert.throws(()=>optimum(Array.from({length:19},(_,i)=>({...counterexample[0],id:String(i)})),company,experimentPolicy,now))});
 test('reserve prevents discretionary spending when cash is insufficient',()=>assert.equal(optimum(counterexample,{cash:10000},experimentPolicy,now).score,0));
 test('200 seeded comparisons reproducible and exact never worse',()=>{const a=experiment(),b=experiment();assert.deepEqual(a,b);assert.ok(a.suboptimalTrials>0);assert.ok(a.meanRegret>=0)});
+import {assessPortfolio} from '../engine.js';
+test('operational exact selector matches independent exhaustive oracle on all 200 development seeds',()=>{for(let seed=1;seed<=200;seed++){const t=makeTrial(seed);const actual=assessPortfolio(t.proposals,t.company,experimentPolicy,now).filter(r=>r.selected);const expected=optimum(t.proposals,t.company,experimentPolicy,now);assert.deepEqual(actual.map(r=>r.id).sort(),expected.ids);}});

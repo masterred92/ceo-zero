@@ -1,0 +1,109 @@
+{
+  "units": "integer USD cents",
+  "base": {
+    "assumptions": {
+      "openingCash": 18000000,
+      "cashReserve": 5000000,
+      "monthlyRevenue": 12000000,
+      "monthlyPayroll": 6500000,
+      "monthlySuppliers": 4500000,
+      "monthlyMaintenance": 300000,
+      "livingWagePayroll": 7000000,
+      "horizon": 12
+    },
+    "results": [
+      {
+        "strategy": "baseline",
+        "trials": 100,
+        "distressRuns": 0,
+        "reserveBreaches": 0,
+        "targetAccruedMonths": 0,
+        "targetPaidMonths": 0,
+        "plannedMonths": 1200,
+        "observedMonths": 1200,
+        "meanClosingCash": 22282296,
+        "meanUnpaidLiabilities": 0,
+        "meanClosingNetLiquidity": 22282296
+      },
+      {
+        "strategy": "needs-floor",
+        "trials": 100,
+        "distressRuns": 0,
+        "reserveBreaches": 0,
+        "targetAccruedMonths": 1200,
+        "targetPaidMonths": 1200,
+        "plannedMonths": 1200,
+        "observedMonths": 1200,
+        "meanClosingCash": 16282296,
+        "meanUnpaidLiabilities": 0,
+        "meanClosingNetLiquidity": 16282296
+      },
+      {
+        "strategy": "reserve-constrained-needs",
+        "trials": 100,
+        "distressRuns": 0,
+        "reserveBreaches": 0,
+        "targetAccruedMonths": 1200,
+        "targetPaidMonths": 1200,
+        "plannedMonths": 1200,
+        "observedMonths": 1200,
+        "meanClosingCash": 16282296,
+        "meanUnpaidLiabilities": 0,
+        "meanClosingNetLiquidity": 16282296
+      }
+    ]
+  },
+  "stress": {
+    "assumptions": {
+      "openingCash": 7500000,
+      "cashReserve": 5000000,
+      "monthlyRevenue": 11000000,
+      "monthlyPayroll": 6500000,
+      "monthlySuppliers": 5000000,
+      "monthlyMaintenance": 300000,
+      "livingWagePayroll": 7000000,
+      "horizon": 12
+    },
+    "results": [
+      {
+        "strategy": "baseline",
+        "trials": 100,
+        "distressRuns": 99,
+        "reserveBreaches": 416,
+        "targetAccruedMonths": 0,
+        "targetPaidMonths": 0,
+        "plannedMonths": 1200,
+        "observedMonths": 664,
+        "meanClosingCash": 11033112,
+        "meanUnpaidLiabilities": 11958530,
+        "meanClosingNetLiquidity": -925418
+      },
+      {
+        "strategy": "needs-floor",
+        "trials": 100,
+        "distressRuns": 100,
+        "reserveBreaches": 301,
+        "targetAccruedMonths": 469,
+        "targetPaidMonths": 369,
+        "plannedMonths": 1200,
+        "observedMonths": 469,
+        "meanClosingCash": 11502089,
+        "meanUnpaidLiabilities": 12558645,
+        "meanClosingNetLiquidity": -1056556
+      },
+      {
+        "strategy": "reserve-constrained-needs",
+        "trials": 100,
+        "distressRuns": 99,
+        "reserveBreaches": 416,
+        "targetAccruedMonths": 0,
+        "targetPaidMonths": 0,
+        "plannedMonths": 1200,
+        "observedMonths": 664,
+        "meanClosingCash": 11033112,
+        "meanUnpaidLiabilities": 11958530,
+        "meanClosingNetLiquidity": -925418
+      }
+    ]
+  }
+}
