@@ -32,8 +32,9 @@ npm run preview
 
 1. **Corporate Governance Spiderweb** — 71 nodes and 173 typed edges across six layers: C-suite overhead, 34 CEO duties, failure modes, replacement software, legal hooks, and consumer/shareholder outcomes.
 2. **Make Redundant simulation** — toggle duties or C-suite roles, sever capture edges, light replacement modules, and watch live counters for redundancy, overhead freed, consumer price relief, shareholder FCF lift, and decision latency saved.
-3. **Redundancy matrix** — compare every duty across Startup, Mid-Market, and S&P 500 tiers; sort by redundancy, consumer impact, or shareholder impact.
-4. **Workbench + CLI** — capital allocator, savings simulator, Rule 14a-8 proxy forge, decision router, M&A red-flag scorer, plus ledger and pay-cap tools.
+3. **Governance sandbox** — drag and pin nodes, double-click to automate a duty, trace paths, run illustrative shock replays, tune company HUD sliders, take the guided tour, save snapshots, share URL state, and add custom duties.
+4. **Redundancy matrix** — compare every duty across Startup, Mid-Market, and S&P 500 tiers; sort by redundancy, consumer impact, or shareholder impact.
+5. **Workbench + CLI** — capital allocator, savings simulator, Rule 14a-8 proxy forge, decision router, M&A red-flag scorer, plus ledger and pay-cap tools.
 
 ## Architecture
 

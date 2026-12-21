@@ -1,4 +1,5 @@
 import type { CompanyTier, GraphDataset, GraphNode, SimulationCounters, TierFilter } from "../types";
+import { DEFAULT_HUD, type HudTuning } from "./url-state";
 
 export type ReplacementMap = Record<string, boolean>;
 
@@ -38,6 +39,7 @@ export function computeCounters(
   graph: GraphDataset,
   replaced: ReplacementMap,
   filter: TierFilter,
+  hud: HudTuning = DEFAULT_HUD,
 ): SimulationCounters {
   const tier = resolveTier(filter);
   const duties = dutyNodes(graph).filter((node) => nodeVisible(node, filter));
@@ -60,12 +62,16 @@ export function computeCounters(
   }, 0);
   const dutyProcessOverheadUsd =
     replacedDuties.length * (tier === "sp500" ? 1_150_000 : tier === "midmarket" ? 165_000 : 22_000);
-  const annualOverheadFreedUsd = csuiteOverheadFreedUsd + dutyProcessOverheadUsd;
+  const overheadScale = hud.overheadPoolUsd / Math.max(DEFAULT_HUD.overheadPoolUsd, 1);
+  const revenueScale = hud.revenueUsd / Math.max(DEFAULT_HUD.revenueUsd, 1);
+  const annualOverheadFreedUsd = (csuiteOverheadFreedUsd + dutyProcessOverheadUsd) * overheadScale;
 
   const dutyLift = replacedDuties.length / Math.max(duties.length, 1);
-  const dragFreed = annualOverheadFreedUsd * 0.35 + dutyLift * (tier === "sp500" ? 80_000_000 : tier === "midmarket" ? 8_000_000 : 600_000);
+  const dragFreed =
+    annualOverheadFreedUsd * 0.35 +
+    dutyLift * (tier === "sp500" ? 80_000_000 : tier === "midmarket" ? 8_000_000 : 600_000) * revenueScale;
   const totalFreed = annualOverheadFreedUsd + dragFreed * (replacedDuties.length > 0 || csuite.some((n) => replaced[n.id]) ? 1 : 0);
-  const consumerShare = 0.55;
+  const consumerShare = Math.min(1, Math.max(0, hud.consumerSplit));
   const consumerPriceSavingsUsd = totalFreed * consumerShare;
   const shareholderFcfLiftUsd = totalFreed * (1 - consumerShare);
 

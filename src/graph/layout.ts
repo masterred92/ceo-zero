@@ -126,6 +126,7 @@ export function stepForce(
   height: number,
   nodesById: Map<string, GraphNode>,
   cooling = 1,
+  pinned: Set<string> = new Set(),
 ): LayoutNode[] {
   const next = layout.map((node) => ({ ...node }));
   const index = new Map(next.map((node, i) => [node.id, i]));
@@ -182,7 +183,10 @@ export function stepForce(
     node.vy += (targetY - node.y) * 0.012 * cooling;
     node.vx *= 0.72;
     node.vy *= 0.72;
-    if (node.id === "ceo") {
+    if (pinned.has(node.id)) {
+      node.vx = 0;
+      node.vy = 0;
+    } else if (node.id === "ceo" && pinned.size === 0) {
       node.x = cx;
       node.y = cy;
       node.vx = 0;

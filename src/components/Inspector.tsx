@@ -6,11 +6,23 @@ interface InspectorProps {
   node: GraphNode | null;
   tier: TierFilter;
   replaced: boolean;
+  pathHops: { explanation: string }[];
+  tracing: boolean;
   onToggleReplace: () => void;
   onOpenTool: (tool: WorkbenchToolId) => void;
+  onTracePath: () => void;
 }
 
-export function Inspector({ node, tier, replaced, onToggleReplace, onOpenTool }: InspectorProps) {
+export function Inspector({
+  node,
+  tier,
+  replaced,
+  pathHops,
+  tracing,
+  onToggleReplace,
+  onOpenTool,
+  onTracePath,
+}: InspectorProps) {
   if (!node) {
     return (
       <aside className="inspector">
@@ -74,7 +86,20 @@ export function Inspector({ node, tier, replaced, onToggleReplace, onOpenTool }:
             Open live tool
           </button>
         )}
+        <button className={tracing ? "primary" : "ghost"} onClick={onTracePath}>
+          {tracing ? "Click destination node" : "Trace path to..."}
+        </button>
       </div>
+      {pathHops.length > 0 && (
+        <section>
+          <h3>Path hops</h3>
+          {pathHops.map((hop) => (
+            <p className="small" key={hop.explanation}>
+              {hop.explanation}
+            </p>
+          ))}
+        </section>
+      )}
     </aside>
   );
 }

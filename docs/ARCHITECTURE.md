@@ -21,7 +21,9 @@ Each node carries tier profiles for S&P 500, mid-market, and startup: applicabil
 
 ## Layout and interaction
 
-`src/graph/layout.ts` seeds force, concentric radial, and layered-flow positions. Force mode continues a lightweight repulsion/attraction step in the browser. The spiderweb supports pan, zoom, fit-to-screen, search jump, hover dimming, path tracing, minimap, pulse particles on active replacement paths, and SVG/JSON export.
+`src/graph/layout.ts` seeds force, concentric radial, and layered-flow positions. Force mode continues a lightweight repulsion/attraction step in the browser. The spiderweb supports pan, zoom, fit-to-screen, search jump, hover dimming, path tracing, minimap, pulse particles on active replacement paths, drag-and-pin, double-click replacement, edge tooltips, zoom-dependent labels, shock highlighting, and SVG/JSON export.
+
+Sandbox state is encoded in the URL hash. Custom duties are injected into the live graph. The shock simulator builds illustrative step replays that highlight the same nodes the canvas uses.
 
 ## Simulation
 
@@ -64,4 +66,4 @@ The workbench and CLI call the same functions.
 
 ## Testing
 
-Vitest covers engines, graph integrity, simulation, matrix sorting, CSV parsing, and CLI end-to-end output.
+Vitest covers engines, graph integrity, simulation, matrix sorting, CSV parsing, CLI end-to-end output, path finding, URL state, custom duties, HUD counters, and shock replays.

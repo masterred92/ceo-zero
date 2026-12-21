@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { GRAPH } from "../data/graph";
+import type { GraphDataset } from "../types";
 import {
   buildRedundancyMatrix,
   filterMatrix,
@@ -9,19 +9,20 @@ import {
 } from "../graph/matrix";
 
 interface MatrixViewProps {
+  graph: GraphDataset;
   onSelectDuty: (id: string) => void;
 }
 
-export function MatrixView({ onSelectDuty }: MatrixViewProps) {
+export function MatrixView({ graph, onSelectDuty }: MatrixViewProps) {
   const [query, setQuery] = useState("");
   const [captureOnly, setCaptureOnly] = useState(false);
   const [sortKey, setSortKey] = useState<MatrixSortKey>("redundancy");
   const [direction, setDirection] = useState<"asc" | "desc">("desc");
 
   const rows = useMemo(() => {
-    const built = buildRedundancyMatrix(GRAPH);
+    const built = buildRedundancyMatrix(graph);
     return sortMatrix(filterMatrix(built, query, captureOnly), sortKey, direction);
-  }, [query, captureOnly, sortKey, direction]);
+  }, [graph, query, captureOnly, sortKey, direction]);
 
   const toggleSort = (key: MatrixSortKey) => {
     if (sortKey === key) setDirection((value) => (value === "desc" ? "asc" : "desc"));
