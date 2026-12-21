@@ -29,6 +29,8 @@ export function evaluate(proposal, company, policy, now) {
   if(remaining<policy.minCash) blocks.push('Cash reserve floor would be breached.');
   if(evidence.length===0 || evidence.length!==proposal.evidence.length) blocks.push('Evidence missing, stale, future-dated or invalid.');
   if(proposal.impacts.workforce < -30) escalations.push('Material workforce impact requires human review.');
+  if(!['operational','remuneration','employment','capital'].includes(proposal.kind)) escalations.push('Unclassified action requires human review.');
+  if(['remuneration','employment'].includes(proposal.kind)) escalations.push('Employment or remuneration action requires independent human review.');
   if(proposal.sensitive) escalations.push('Sensitive decision requires human review.');
   if(!proposal.reversible) escalations.push('Irreversible action requires human review.');
   if(proposal.cost>policy.maxDelegatedSpend) escalations.push('Above delegated budget.');
@@ -67,10 +69,10 @@ export const demo = Object.freeze({
   company:{name:'Northstar Services',cash:82000,monthlyRevenue:124000,monthlyCosts:119000,employees:34},
   now:'2026-12-21T15:00:00Z',
   proposals:[
-    {id:'p1',title:'Improve customer onboarding',cost:6000,risk:1,reversible:true,sensitive:false,impacts:{financial:25,customer:70,workforce:15,resilience:20},evidence:[{source:'Synthetic customer support analysis',asOf:'2026-12-20'}],concerns:[]},
-    {id:'p2',title:'Renegotiate supplier contracts',cost:3500,risk:2,reversible:true,sensitive:false,impacts:{financial:55,customer:5,workforce:10,resilience:35},evidence:[{source:'Synthetic supplier spend ledger',asOf:'2026-12-19'}],concerns:[]},
-    {id:'p3',title:'Pilot employee scheduling improvements',cost:4500,risk:2,reversible:true,sensitive:false,impacts:{financial:15,customer:12,workforce:55,resilience:30},evidence:[{source:'Synthetic workload survey',asOf:'2026-12-20'}],concerns:[]},
-    {id:'p4',title:'Restructure workforce',cost:8000,risk:4,reversible:false,sensitive:true,impacts:{financial:80,customer:-20,workforce:-75,resilience:-25},evidence:[{source:'Synthetic expense forecast',asOf:'2026-12-19'}],concerns:['Employee and service continuity impact unresolved.']},
-    {id:'p5',title:'Acquire competitor',cost:52000,risk:5,reversible:false,sensitive:true,impacts:{financial:90,customer:55,workforce:5,resilience:10},evidence:[{source:'Synthetic acquisition teaser',asOf:'2026-12-18'}],concerns:['Due diligence incomplete.']}
+    {id:'p1',kind:'operational',title:'Improve customer onboarding',cost:6000,risk:1,reversible:true,sensitive:false,impacts:{financial:25,customer:70,workforce:15,resilience:20},evidence:[{source:'Synthetic customer support analysis',asOf:'2026-12-20'}],concerns:[]},
+    {id:'p2',kind:'operational',title:'Renegotiate supplier contracts',cost:3500,risk:2,reversible:true,sensitive:false,impacts:{financial:55,customer:5,workforce:10,resilience:35},evidence:[{source:'Synthetic supplier spend ledger',asOf:'2026-12-19'}],concerns:[]},
+    {id:'p3',kind:'operational',title:'Pilot employee scheduling improvements',cost:4500,risk:2,reversible:true,sensitive:false,impacts:{financial:15,customer:12,workforce:55,resilience:30},evidence:[{source:'Synthetic workload survey',asOf:'2026-12-20'}],concerns:[]},
+    {id:'p4',kind:'employment',title:'Restructure workforce',cost:8000,risk:4,reversible:false,sensitive:true,impacts:{financial:80,customer:-20,workforce:-75,resilience:-25},evidence:[{source:'Synthetic expense forecast',asOf:'2026-12-19'}],concerns:['Employee and service continuity impact unresolved.']},
+    {id:'p5',kind:'capital',title:'Acquire competitor',cost:52000,risk:5,reversible:false,sensitive:true,impacts:{financial:90,customer:55,workforce:5,resilience:10},evidence:[{source:'Synthetic acquisition teaser',asOf:'2026-12-18'}],concerns:['Due diligence incomplete.']}
   ]
 });

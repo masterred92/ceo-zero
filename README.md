@@ -44,3 +44,13 @@ Compare implementations on identical scenarios; do not compare number of agents,
 5. Narrow reversible execution adapters, explicitly authorised, monitored and reversible.
 
 This is an independently developed branch submission for the shared CEO Zero experiment. No modifications to the other implementation or main branch.
+
+## Remuneration fairness (v0.2)
+- Review standardised role cohorts, annual full-time-equivalent base salary, variable compensation, equity, and benefits. The synthetic USD fixture contains deliberately inconsistent compensation.
+- Board-set base floor, peer spread alert threshold, and leadership/worker median total compensation ratio alert. Defaults ($50,000, 10%, 8×) are illustrative, not universal fairness standards.
+- Flag pay outside documented bands; investigate comparable-role dispersion and leadership pay. Never infer fair pay solely from historical compensation, negotiation, personal characteristics or a performance score.
+- Compare role content, level and labour market rather than job titles alone. Role definitions and valuation assumptions require independent validation; the supplied prototype does not perform adjusted statistical comparisons or demographic disparity analysis. Unadjusted alerts are not findings of bias.
+- Small cohorts suppress pay statistics and ratio calculations; aggregate flags may still be sensitive and are not a formal privacy guarantee. Use synthetic records only in public repositories; real records require access control, independent review and private storage. General cycle export omits raw remuneration input and includes aggregate diagnostics.
+- Remuneration and employment proposals are review-only (or blocked), regardless of the model's declared sensitivity. Missing or unknown action categories also require human review. This is a schema-level gate, not independent action classification.
+- No automatic pay changes, individual pay recommendations, or reductions to equalise pay. A qualified independent reviewer must assess context and applicable law. Employees should have an appeal path; this is planned, not implemented.
+- Policy background: [EEOC equal pay and compensation discrimination](https://www.eeoc.gov/equal-paycompensation-discrimination), [EEOC compensation guidance Q&A](https://www.eeoc.gov/laws/guidance/q-compliance-manual-section-compensation-discrimination).

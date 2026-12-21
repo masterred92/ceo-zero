@@ -1,0 +1,14 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {auditRemuneration,sampleRemuneration,remunerationPolicy} from '../remuneration.js';
+import {evaluate,demo,basePolicy} from '../engine.js';
+const sample=()=>structuredClone(sampleRemuneration);
+test('flags floor, peer spreads, band deviations and leadership imbalance',()=>{const r=auditRemuneration(sample());for(const k of ['base-floor','outside-role-band','peer-base-spread','peer-total-spread','leadership-ratio'])assert.ok(r.flagCounts[k]>0);assert.equal(r.reviewRequired,true)});
+test('total compensation includes equity, variable and benefits',()=>{const r=auditRemuneration(sample());assert.equal(r.cohorts.find(c=>c.roleId==='executive').medianTotal,660000)});
+test('small cohorts conceal compensation statistics and leadership ratio',()=>{const d=sample();d.records=d.records.filter(x=>x.id!=='G');const r=auditRemuneration(d);assert.equal(r.leadershipRatio,null);assert.equal(r.cohorts.find(c=>c.roleId==='executive').medianTotal,undefined);assert.equal(r.reviewRequired,true)});
+test('rejects incomplete compensation, unknown roles and duplicates',()=>{for(const mutate of [d=>delete d.records[0].annualEquityFTE,d=>d.records[0].roleId='unknown',d=>d.records.push(d.records[0]),d=>d.records[0].annualBaseFTE=-1]){const d=sample();mutate(d);assert.throws(()=>auditRemuneration(d))}});
+test('diagnostics do not depend on record order or unrelated personal fields',()=>{const d=sample();const expected=auditRemuneration(d);d.records.reverse();for(const e of d.records){e.name='example';e.gender='unrelated';e.priorSalary=1;}assert.deepEqual(auditRemuneration(d),expected)});
+test('no individual salaries or identifiers in audit output',()=>{const r=auditRemuneration(sample());assert.equal(Object.hasOwn(r,'records'),false);assert.equal(Object.hasOwn(r,'flags'),false);assert.ok(!JSON.stringify(r).includes('recordId'))});
+test('invalid policy rejects rather than disabling scrutiny',()=>assert.throws(()=>auditRemuneration(sample(),{...remunerationPolicy,minimumCohortSize:1})));
+test('remuneration proposals cannot be delegated even when marked nonsensitive',()=>{const r=evaluate({...demo.proposals[0],kind:'remuneration',sensitive:false},demo.company,basePolicy,demo.now);assert.equal(r.status,'review');assert.ok(r.escalations.some(x=>x.includes('Employment')))});
+test('unclassified action cannot be delegated',()=>{const p={...demo.proposals[0]};delete p.kind;assert.equal(evaluate(p,demo.company,basePolicy,demo.now).status,'review')});

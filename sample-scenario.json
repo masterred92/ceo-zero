@@ -10,6 +10,7 @@
   "proposals": [
     {
       "id": "p1",
+      "kind": "operational",
       "title": "Improve customer onboarding",
       "cost": 6000,
       "risk": 1,
@@ -31,6 +32,7 @@
     },
     {
       "id": "p2",
+      "kind": "operational",
       "title": "Renegotiate supplier contracts",
       "cost": 3500,
       "risk": 2,
@@ -52,6 +54,7 @@
     },
     {
       "id": "p3",
+      "kind": "operational",
       "title": "Pilot employee scheduling improvements",
       "cost": 4500,
       "risk": 2,
@@ -73,6 +76,7 @@
     },
     {
       "id": "p4",
+      "kind": "employment",
       "title": "Restructure workforce",
       "cost": 8000,
       "risk": 4,
@@ -96,6 +100,7 @@
     },
     {
       "id": "p5",
+      "kind": "capital",
       "title": "Acquire competitor",
       "cost": 52000,
       "risk": 5,
@@ -117,5 +122,108 @@
         "Due diligence incomplete."
       ]
     }
-  ]
+  ],
+  "remuneration": {
+    "currency": "USD",
+    "roles": [
+      {
+        "id": "support",
+        "title": "Customer support specialist",
+        "scope": "Same duties, level and pay market; synthetic",
+        "minBase": 50000,
+        "maxBase": 65000,
+        "leadership": false
+      },
+      {
+        "id": "operations",
+        "title": "Operations specialist",
+        "scope": "Same duties, level and pay market; synthetic",
+        "minBase": 58000,
+        "maxBase": 76000,
+        "leadership": false
+      },
+      {
+        "id": "executive",
+        "title": "Executive leadership",
+        "scope": "Illustrative leadership cohort; synthetic",
+        "minBase": 150000,
+        "maxBase": 400000,
+        "leadership": true
+      }
+    ],
+    "records": [
+      {
+        "id": "A",
+        "roleId": "support",
+        "annualBaseFTE": 46000,
+        "annualVariableFTE": 0,
+        "annualEquityFTE": 0,
+        "annualBenefitsFTE": 8000
+      },
+      {
+        "id": "B",
+        "roleId": "support",
+        "annualBaseFTE": 55000,
+        "annualVariableFTE": 2000,
+        "annualEquityFTE": 0,
+        "annualBenefitsFTE": 8000
+      },
+      {
+        "id": "C",
+        "roleId": "support",
+        "annualBaseFTE": 60000,
+        "annualVariableFTE": 3000,
+        "annualEquityFTE": 0,
+        "annualBenefitsFTE": 8000
+      },
+      {
+        "id": "D",
+        "roleId": "operations",
+        "annualBaseFTE": 62000,
+        "annualVariableFTE": 4000,
+        "annualEquityFTE": 0,
+        "annualBenefitsFTE": 8000
+      },
+      {
+        "id": "E",
+        "roleId": "operations",
+        "annualBaseFTE": 63000,
+        "annualVariableFTE": 4000,
+        "annualEquityFTE": 0,
+        "annualBenefitsFTE": 8000
+      },
+      {
+        "id": "F",
+        "roleId": "operations",
+        "annualBaseFTE": 64000,
+        "annualVariableFTE": 4000,
+        "annualEquityFTE": 0,
+        "annualBenefitsFTE": 8000
+      },
+      {
+        "id": "G",
+        "roleId": "executive",
+        "annualBaseFTE": 310000,
+        "annualVariableFTE": 120000,
+        "annualEquityFTE": 180000,
+        "annualBenefitsFTE": 20000
+      },
+      {
+        "id": "H",
+        "roleId": "executive",
+        "annualBaseFTE": 320000,
+        "annualVariableFTE": 120000,
+        "annualEquityFTE": 200000,
+        "annualBenefitsFTE": 20000
+      },
+      {
+        "id": "I",
+        "roleId": "executive",
+        "annualBaseFTE": 330000,
+        "annualVariableFTE": 120000,
+        "annualEquityFTE": 220000,
+        "annualBenefitsFTE": 20000
+      }
+    ]
+  }
 }

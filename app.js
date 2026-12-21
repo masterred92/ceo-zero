@@ -1,11 +1,26 @@
 import {basePolicy,demo,dimensions,assessPortfolio,recordDecision} from './engine.js';
+import {auditRemuneration,remunerationPolicy,sampleRemuneration} from './remuneration.js';
 const $=id=>document.getElementById(id);
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
 const money=n=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0}).format(n);
-let scenario=structuredClone(demo),policy=structuredClone(basePolicy),log=[],results=[];
+const demoScenario=()=>structuredClone({...demo,remuneration:sampleRemuneration});
+let scenario=demoScenario(),policy=structuredClone(basePolicy),payPolicy=structuredClone(remunerationPolicy),payAudit=null,log=[],results=[];
 function fail(e){$('error').hidden=false;$('error').textContent=e.message;}
 function clearError(){$('error').hidden=true;}
+function refreshPay(){
+  payAudit=scenario.remuneration?auditRemuneration(scenario.remuneration,payPolicy):null;
+  const status=$('pay-status');status.textContent=payAudit?(payAudit.reviewRequired?'Review required':'No threshold alerts'):'No compensation data';status.className='tag '+(payAudit?.reviewRequired?'review':'');
+  const summary=$('pay-summary'),cohorts=$('pay-cohorts');summary.replaceChildren();cohorts.replaceChildren();
+  if(!payAudit){summary.append(el('p','Import a scenario containing remuneration data to run diagnostics.'));return;}
+  const labels={'base-floor':'Below annual base floor','outside-role-band':'Outside role band','peer-base-spread':'Peer base pay spread','peer-total-spread':'Peer total pay spread','leadership-ratio':'Leadership ratio threshold'};
+  const bar=el('div',undefined,'pay-overview');for(const [label,value] of [['Records reviewed',payAudit.recordsReviewed],['Leadership / worker median total pay',payAudit.leadershipRatio===null?'Suppressed':payAudit.leadershipRatio+'×'],['Diagnostic flags',Object.values(payAudit.flagCounts).reduce((a,b)=>a+b,0)]]){const d=el('div',undefined,'metric');d.append(el('span',label),el('strong',value));bar.append(d);}summary.append(bar);
+  for(const [k,n] of Object.entries(payAudit.flagCounts))summary.append(el('p',labels[k]+': '+n,'reason'));
+  for(const c of payAudit.cohorts){const d=el('div',undefined,'record');d.append(el('strong',c.title+' · '+c.count+' records'));d.append(el('p',c.suppressed?'Compensation statistics suppressed: insufficient cohort size.':'Median base '+money(c.medianBase)+' · median total '+money(c.medianTotal)+' · base spread '+c.baseSpreadPct+'% · total spread '+c.totalSpreadPct+'%'));cohorts.append(d);}
+}
+function payFields(){const f=$('pay-policy');f.elements.annualBaseFloor.value=payPolicy.annualBaseFloor;f.elements.spread.value=payPolicy.peerSpreadThreshold*100;f.elements.leadershipRatioThreshold.value=payPolicy.leadershipRatioThreshold;}
+$('pay-policy').onsubmit=e=>{e.preventDefault();try{clearError();const f=new FormData(e.target),next={...payPolicy,annualBaseFloor:+f.get('annualBaseFloor'),peerSpreadThreshold:+f.get('spread')/100,leadershipRatioThreshold:+f.get('leadershipRatioThreshold')};auditRemuneration(scenario.remuneration??sampleRemuneration,next);payPolicy=next;refreshPay();}catch(err){fail(err);}};
 function refresh(){
+  refreshPay();
   results=assessPortfolio(scenario.proposals,scenario.company,policy,scenario.now);
   const c=scenario.company;
   $('company').textContent=c.name+' · scenario as of '+scenario.now.slice(0,10);
@@ -29,7 +44,7 @@ function refresh(){
 }
 function fields(){const f=$('policy');for(const k of ['minCash','maxDelegatedSpend','maxRisk','maxEvidenceAgeDays'])f.elements[k].value=policy[k];$('weights').replaceChildren(...dimensions.map(k=>{const l=el('label',k);const i=el('input');i.type='number';i.name=k;i.min=0;i.max=100;i.required=true;i.value=policy.weights[k];l.append(i);return l;}));}
 $('policy').onsubmit=e=>{e.preventDefault();try{clearError();const f=new FormData(e.target),next={minCash:+f.get('minCash'),maxDelegatedSpend:+f.get('maxDelegatedSpend'),maxRisk:+f.get('maxRisk'),maxEvidenceAgeDays:+f.get('maxEvidenceAgeDays'),weights:Object.fromEntries(dimensions.map(k=>[k,+f.get(k)]))};assessPortfolio(scenario.proposals,scenario.company,next,scenario.now);if(log.length&&!confirm('Start a new cycle and clear the session record? Export it first if needed.'))return;policy=next;log=[];refresh();}catch(e){fail(e);}};
-$('reset').onclick=()=>{if(log.length&&!confirm('Reset and clear session record?'))return;scenario=structuredClone(demo);policy=structuredClone(basePolicy);log=[];clearError();fields();refresh();};
-$('import').onchange=async e=>{try{clearError();const file=e.target.files[0];if(!file)return;if(file.size>1_000_000)throw Error('Scenario exceeds 1 MB');const next=JSON.parse(await file.text());if(typeof next.company?.name!=='string'||!next.proposals?.length)throw Error('Scenario requires company name and proposals');assessPortfolio(next.proposals,next.company,policy,next.now);if(log.length&&!confirm('Replace scenario and clear session record?'))return;scenario=next;log=[];refresh();}catch(err){fail(err);}finally{e.target.value='';}};
-$('export').onclick=()=>{const blob=new Blob([JSON.stringify({version:1,scenario,policy,results,records:log,mode:'simulation'},null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='executive-zero-cycle.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
-fields();refresh();
+$('reset').onclick=()=>{if(log.length&&!confirm('Reset and clear session record?'))return;scenario=demoScenario();policy=structuredClone(basePolicy);payPolicy=structuredClone(remunerationPolicy);log=[];clearError();fields();payFields();refresh();};
+$('import').onchange=async e=>{try{clearError();const file=e.target.files[0];if(!file)return;if(file.size>1_000_000)throw Error('Scenario exceeds 1 MB');const next=JSON.parse(await file.text());if(typeof next.company?.name!=='string'||!next.proposals?.length)throw Error('Scenario requires company name and proposals');assessPortfolio(next.proposals,next.company,policy,next.now);if(next.remuneration)auditRemuneration(next.remuneration,payPolicy);if(log.length&&!confirm('Replace scenario and clear session record?'))return;scenario=next;log=[];refresh();}catch(err){fail(err);}finally{e.target.value='';}};
+$('export').onclick=()=>{const blob=new Blob([JSON.stringify({version:2,scenario:Object.fromEntries(Object.entries(scenario).filter(([key])=>key!=='remuneration')),policy,payPolicy,payAudit,results,records:log,mode:'simulation'},null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='executive-zero-cycle.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
+fields();payFields();refresh();
